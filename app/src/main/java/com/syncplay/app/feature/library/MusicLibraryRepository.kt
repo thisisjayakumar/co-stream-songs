@@ -101,7 +101,7 @@ class MusicLibraryRepository @Inject constructor(
                 artist = "SyncPlay Acoustic",
                 album = "Acoustic Waves",
                 durationMs = 214000L,
-                contentUri = "https://storage.googleapis.com/exoplayer-test-media-0/play.mp3",
+                contentUri = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
                 hash = "demo_hash_1",
                 fileSizeBytes = 3450000L
             ),
@@ -111,7 +111,7 @@ class MusicLibraryRepository @Inject constructor(
                 artist = "ElectroSync",
                 album = "Synthwave Beats",
                 durationMs = 185000L,
-                contentUri = "https://storage.googleapis.com/exoplayer-test-media-0/Jazz_In_Paris.mp3",
+                contentUri = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
                 hash = "demo_hash_2",
                 fileSizeBytes = 2980000L
             ),
@@ -121,7 +121,7 @@ class MusicLibraryRepository @Inject constructor(
                 artist = "Harmonic Drift",
                 album = "Chilled Vibrations",
                 durationMs = 240000L,
-                contentUri = "https://storage.googleapis.com/exoplayer-test-media-1/m4a/synth.m4a",
+                contentUri = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
                 hash = "demo_hash_3",
                 fileSizeBytes = 4120000L
             )

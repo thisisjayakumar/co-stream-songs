@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,8 +57,8 @@ class PlaybackManager @Inject constructor(
             }
         })
 
-        // Poll position every 100ms for smooth UI updates & sync tracking
-        scope.launch {
+        // Poll position every 100ms on Main Thread for smooth UI updates & sync tracking
+        scope.launch(Dispatchers.Main) {
             while (true) {
                 try {
                     if (exoPlayer.isPlaying) {
@@ -81,70 +82,79 @@ class PlaybackManager @Inject constructor(
     }
 
     fun prepareTrack(track: TrackEntity, playWhenReady: Boolean = false) {
-        try {
-            currentTrackEntity = track
-            val mediaMetadata = MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artist)
-                .setAlbumTitle(track.album)
-                .build()
+        scope.launch(Dispatchers.Main) {
+            try {
+                currentTrackEntity = track
+                val mediaMetadata = MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setAlbumTitle(track.album)
+                    .build()
 
-            val mediaUri = Uri.parse(track.contentUri)
-            val mediaItem = MediaItem.Builder()
-                .setUri(mediaUri)
-                .setMediaId(track.id)
-                .setMediaMetadata(mediaMetadata)
-                .build()
+                val mediaUri = Uri.parse(track.contentUri)
+                val mediaItem = MediaItem.Builder()
+                    .setUri(mediaUri)
+                    .setMediaId(track.id)
+                    .setMediaMetadata(mediaMetadata)
+                    .build()
 
-            exoPlayer.setMediaItem(mediaItem)
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = playWhenReady
+                exoPlayer.setMediaItem(mediaItem)
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = playWhenReady
 
-            updateState {
-                it.copy(
-                    currentTrack = track,
-                    durationMs = track.durationMs,
-                    positionMs = 0L
-                )
+                updateState {
+                    it.copy(
+                        currentTrack = track,
+                        durationMs = track.durationMs,
+                        positionMs = 0L
+                    )
+                }
+                Timber.i("Prepared track successfully: '${track.title}' (URI: ${track.contentUri}, playWhenReady: $playWhenReady)")
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to prepare track: '${track.title}' (URI: ${track.contentUri})")
+                updateState { it.copy(isPlaying = false) }
             }
-            Timber.i("Prepared track successfully: '${track.title}' (URI: ${track.contentUri}, playWhenReady: $playWhenReady)")
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to prepare track: '${track.title}' (URI: ${track.contentUri})")
-            updateState { it.copy(isPlaying = false) }
         }
     }
 
     fun play() {
-        try {
-            val track = currentTrackEntity ?: playbackState.value.currentTrack
-            if (exoPlayer.currentMediaItem == null && track != null) {
-                Timber.w("ExoPlayer media item missing upon play request. Re-preparing track: ${track.title}")
-                prepareTrack(track, playWhenReady = true)
-                return
+        scope.launch(Dispatchers.Main) {
+            try {
+                val track = currentTrackEntity ?: playbackState.value.currentTrack
+                if (exoPlayer.currentMediaItem == null && track != null) {
+                    Timber.w("ExoPlayer media item missing upon play request. Re-preparing track: ${track.title}")
+                    prepareTrack(track, playWhenReady = true)
+                    return@launch
+                }
+                exoPlayer.play()
+                Timber.i("ExoPlayer play() executed successfully on Main Thread")
+            } catch (e: Exception) {
+                Timber.e(e, "Error during ExoPlayer play()")
+                updateState { it.copy(isPlaying = false) }
             }
-            exoPlayer.play()
-            Timber.i("ExoPlayer play() executed successfully")
-        } catch (e: Exception) {
-            Timber.e(e, "Error during ExoPlayer play()")
-            updateState { it.copy(isPlaying = false) }
         }
     }
 
     fun pause() {
-        try {
-            exoPlayer.pause()
-            Timber.i("ExoPlayer pause() executed successfully")
-        } catch (e: Exception) {
-            Timber.e(e, "Error during ExoPlayer pause()")
+        scope.launch(Dispatchers.Main) {
+            try {
+                exoPlayer.pause()
+                Timber.i("ExoPlayer pause() executed successfully on Main Thread")
+            } catch (e: Exception) {
+                Timber.e(e, "Error during ExoPlayer pause()")
+            }
         }
     }
 
     fun seekTo(positionMs: Long) {
-        try {
-            exoPlayer.seekTo(positionMs)
-            updateState { it.copy(positionMs = positionMs) }
-        } catch (e: Exception) {
-            Timber.e(e, "Error seeking to $positionMs")
+        scope.launch(Dispatchers.Main) {
+            try {
+                exoPlayer.seekTo(positionMs)
+                updateState { it.copy(positionMs = positionMs) }
+                Timber.i("ExoPlayer seekTo($positionMs) executed successfully on Main Thread")
+            } catch (e: Exception) {
+                Timber.e(e, "Error seeking to $positionMs")
+            }
         }
     }
 
@@ -152,23 +162,21 @@ class PlaybackManager @Inject constructor(
      * Adjusts playback speed dynamically for micro-drift corrections (e.g. 0.98x - 1.02x)
      */
     fun setPlaybackSpeed(speed: Float) {
-        try {
-            val clampedSpeed = speed.coerceIn(0.90f, 1.10f)
-            if (exoPlayer.playbackParameters.speed != clampedSpeed) {
-                exoPlayer.playbackParameters = PlaybackParameters(clampedSpeed)
-                Timber.d("Adjusted ExoPlayer playback speed to: $clampedSpeed")
+        scope.launch(Dispatchers.Main) {
+            try {
+                val clampedSpeed = speed.coerceIn(0.90f, 1.10f)
+                if (exoPlayer.playbackParameters.speed != clampedSpeed) {
+                    exoPlayer.playbackParameters = PlaybackParameters(clampedSpeed)
+                    Timber.d("Adjusted ExoPlayer playback speed to: $clampedSpeed")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Error setting playback speed")
             }
-        } catch (e: Exception) {
-            Timber.e(e, "Error setting playback speed")
         }
     }
 
     fun getCurrentPositionMs(): Long {
-        return try {
-            exoPlayer.currentPosition
-        } catch (e: Exception) {
-            0L
-        }
+        return playbackState.value.positionMs
     }
 
     private inline fun updateState(transform: (PlaybackState) -> PlaybackState) {
