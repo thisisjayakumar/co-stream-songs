@@ -285,8 +285,8 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                IconButton(onClick = { viewModel.playPreviousTrack() }) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous Track", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
 
                 IconButton(
@@ -308,8 +308,8 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     )
                 }
 
-                IconButton(onClick = {}) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                IconButton(onClick = { viewModel.playNextTrack() }) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Next Track", tint = Color.White, modifier = Modifier.size(36.dp))
                 }
             }
         }

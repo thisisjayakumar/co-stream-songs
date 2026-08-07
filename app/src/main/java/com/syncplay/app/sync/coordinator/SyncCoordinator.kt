@@ -118,13 +118,30 @@ class SyncCoordinator @Inject constructor(
     }
 
     /**
-     * Host initiates scheduled synchronized start for a track across ALL connected guests.
+     * Initiates synchronized start for a track across connected devices (or plays instantly if standalone).
      */
     fun initiateSyncedPlay(track: TrackEntity, startPositionMs: Long = 0L) {
-        val leadTimeNano = 2_000_000_000L // 2 seconds lead time
-        val localStartClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
+        val currentTrack = playbackManager.playbackState.value.currentTrack
+        val isSameTrack = currentTrack?.id == track.id
+        val connectionState = connectionManager.connectionState.value
+        val isConnected = connectionState is ConnectionState.ConnectedHost || connectionState is ConnectionState.ConnectedGuest
 
-        playbackManager.prepareTrack(track, playWhenReady = false)
+        if (!isSameTrack) {
+            playbackManager.prepareTrack(track, playWhenReady = false)
+        }
+
+        if (!isConnected) {
+            // Standalone mode: Play instantly with 0ms delay!
+            if (!isSameTrack && startPositionMs > 0L) {
+                playbackManager.seekTo(startPositionMs)
+            }
+            playbackManager.play()
+            return
+        }
+
+        // P2P Synced mode: 200ms lead time for fast network packet distribution
+        val leadTimeNano = 200_000_000L 
+        val localStartClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
 
         val loadMsg = SyncMessage.LoadTrack(
             trackId = track.id,
@@ -148,11 +165,20 @@ class SyncCoordinator @Inject constructor(
         starTopologyManager.broadcastToAllGuests(loadMsg)
         starTopologyManager.broadcastToAllGuests(playMsg)
 
-        scheduleLocalPlayAt(localStartClock, startPositionMs)
+        scheduleLocalPlayAt(localStartClock, startPositionMs, seekToPosition = !isSameTrack)
     }
 
     fun initiateSyncedPause() {
-        val leadTimeNano = 300_000_000L
+        val connectionState = connectionManager.connectionState.value
+        val isConnected = connectionState is ConnectionState.ConnectedHost || connectionState is ConnectionState.ConnectedGuest
+
+        if (!isConnected) {
+            // Standalone mode: Pause instantly with 0ms delay!
+            playbackManager.pause()
+            return
+        }
+
+        val leadTimeNano = 100_000_000L
         val localClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
 
         val pauseMsg = SyncMessage.PauseAt(targetClockNano = localClock)
@@ -239,7 +265,7 @@ class SyncCoordinator @Inject constructor(
         }
     }
 
-    private fun scheduleLocalPlayAt(targetClockNano: Long, startPositionMs: Long) {
+    private fun scheduleLocalPlayAt(targetClockNano: Long, startPositionMs: Long, seekToPosition: Boolean = true) {
         scheduledPlayJob?.cancel()
         scheduledPlayJob = scope.launch {
             val btOffsetMs = btLatencyManager.getEstimatedOutputDeviceLatencyMs()
@@ -250,8 +276,12 @@ class SyncCoordinator @Inject constructor(
             val delayMs = (delayNs / 1_000_000L).coerceAtLeast(0L)
 
             Timber.i("Scheduled play in ${delayMs}ms (BT latency adjustment: ${btOffsetMs}ms)")
-            delay(delayMs)
-            playbackManager.seekTo(startPositionMs)
+            if (delayMs > 0L) {
+                delay(delayMs)
+            }
+            if (seekToPosition && startPositionMs > 0L) {
+                playbackManager.seekTo(startPositionMs)
+            }
             playbackManager.play()
         }
     }

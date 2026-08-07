@@ -19,12 +19,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ fun LibraryScreen(
     onTrackSelected: () -> Unit
 ) {
     val tracks by viewModel.uiState.collectAsState()
+    val isScanning by viewModel.isScanning.collectAsState()
     var searchInput by remember { mutableStateOf("") }
 
     Box(
@@ -70,13 +72,48 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            Text(
-                text = "Music Library",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Music Library",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${tracks.size} songs available",
+                        fontSize = 12.sp,
+                        color = Color.LightGray
+                    )
+                }
+
+                IconButton(
+                    onClick = { viewModel.rescanLibrary() },
+                    modifier = Modifier
+                        .background(Color(0xFF1E293B), shape = RoundedCornerShape(12.dp))
+                        .size(42.dp)
+                ) {
+                    if (isScanning) {
+                        CircularProgressIndicator(
+                            color = Color(0xFF6366F1),
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Re-sync Local Music",
+                            tint = Color(0xFF6366F1)
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = searchInput,
@@ -106,9 +143,9 @@ fun LibraryScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Scanning music library...",
+                        text = if (isScanning) "Scanning music library..." else "No tracks found. Tap Re-sync button to scan.",
                         color = Color.Gray,
-                        fontSize = 16.sp
+                        fontSize = 15.sp
                     )
                 }
             } else {

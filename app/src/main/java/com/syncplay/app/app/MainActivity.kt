@@ -162,12 +162,14 @@ fun MainAppShell(
                             unselectedTextColor = Color.Gray
                         ),
                         onClick = {
-                            navController.navigate(screen.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                            if (currentRoute != screen.route) {
+                                navController.navigate(screen.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
                         }
                     )
@@ -187,7 +189,15 @@ fun MainAppShell(
                 LibraryScreen(
                     viewModel = viewModel,
                     onTrackSelected = {
-                        navController.navigate(Screen.NowPlaying.route)
+                        if (navController.currentDestination?.route != Screen.NowPlaying.route) {
+                            navController.navigate(Screen.NowPlaying.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
                     }
                 )
             }

@@ -9,9 +9,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import javax.inject.Inject
 
 @HiltViewModel
@@ -22,6 +24,8 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
+    private val _isScanning = MutableStateFlow(false)
+    val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     val uiState: StateFlow<List<TrackEntity>> = combine(
         repository.tracks,
@@ -38,8 +42,20 @@ class LibraryViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
+        rescanLibrary()
+    }
+
+    fun rescanLibrary() {
         viewModelScope.launch {
-            repository.scanMediaStore()
+            _isScanning.value = true
+            try {
+                Timber.i("Rescanning local music library...")
+                repository.scanMediaStore()
+            } catch (e: Exception) {
+                Timber.e(e, "Error rescanning library")
+            } finally {
+                _isScanning.value = false
+            }
         }
     }
 
