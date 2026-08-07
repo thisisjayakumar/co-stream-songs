@@ -1,5 +1,6 @@
 package com.syncplay.app.feature.pairing
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,6 +53,11 @@ import com.syncplay.app.sync.connection.PeerDevice
 @Composable
 fun PairingScreen(viewModel: PairingViewModel) {
     val state by viewModel.uiState.collectAsState()
+
+    // Auto-start discovery & advertise device immediately upon opening screen
+    LaunchedEffect(Unit) {
+        viewModel.startDiscovery()
+    }
 
     Box(
         modifier = Modifier
@@ -158,7 +165,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "No devices found. Tap 'Scan All' to discover peers.",
+                            text = "Scanning nearby Wi-Fi Direct & LAN devices...",
                             color = Color.Gray,
                             fontSize = 13.sp
                         )
@@ -212,7 +219,7 @@ fun ConnectionStatusCard(
                         state.connectionState is ConnectionState.ConnectedGuest -> "Status: Connected as GUEST"
                         state.connectionState is ConnectionState.Discovering -> "Status: Discovering P2P & LAN..."
                         state.connectionState is ConnectionState.Connecting -> "Status: Connecting..."
-                        else -> "Status: Disconnected"
+                        else -> "Status: Single Device (Ready for P2P Sync)"
                     },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
