@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncplay.app.sync.connection.ConnectedGuestClient
@@ -86,17 +88,19 @@ fun PairingScreen(viewModel: PairingViewModel) {
             confirmButton = {
                 Button(
                     onClick = { viewModel.respondToPairingRequest(true) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                 ) {
-                    Text("Accept")
+                    Text("Accept", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { viewModel.respondToPairingRequest(false) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
                 ) {
-                    Text("Decline")
+                    Text("Decline", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                 }
             },
             containerColor = Color(0xFF1E293B),
@@ -125,7 +129,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
         ) {
             Text(
                 text = "Star Topology (3+) Sync",
-                fontSize = 26.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 modifier = Modifier.padding(bottom = 4.dp)
@@ -135,7 +139,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 text = "Connect multiple guest devices (3+) simultaneously anchored to a central host clock.",
                 fontSize = 13.sp,
                 color = Color.LightGray,
-                modifier = Modifier.padding(bottom = 14.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             )
 
             // Device Name Customization Card
@@ -144,18 +148,18 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 onUpdateName = { viewModel.updateDeviceName(it) }
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Current Connection Status Card
             ConnectionStatusCard(state, onDisconnect = { viewModel.disconnect() })
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Star Topology Multi-Guest Section
             if (state.starTopologyGuests.isNotEmpty()) {
                 Text(
                     text = "Connected Star Guests (${state.starTopologyGuests.size})",
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF10B981),
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -163,7 +167,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
 
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    modifier = Modifier.padding(bottom = 14.dp)
                 ) {
                     items(state.starTopologyGuests) { guest ->
                         StarGuestRowItem(guest = guest)
@@ -178,54 +182,74 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Discovered Nearby Peers",
-                    fontSize = 18.sp,
+                    text = "Nearby Devices",
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (state.discoveredLanPeers.isNotEmpty()) {
                         Button(
                             onClick = { viewModel.pairAllLanPeers() },
-                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.GroupAdd,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Pair All", fontSize = 12.sp)
+                            Text(
+                                text = "Pair All",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
                     Button(
                         onClick = { viewModel.startDiscovery() },
-                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Scan", fontSize = 12.sp)
+                        Text(
+                            text = "Scan",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (state.discoveredPeers.isEmpty() && state.discoveredLanPeers.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(140.dp)
+                        .height(130.dp)
                         .background(Color(0xFF1E293B).copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -234,7 +258,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                             imageVector = Icons.Default.WifiTethering,
                             contentDescription = null,
                             tint = Color(0xFF6366F1),
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(36.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -246,7 +270,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(state.discoveredPeers) { peer ->
                         PeerRowItem(peer = peer, onConnect = { viewModel.connectToPeer(peer) })
@@ -270,19 +294,22 @@ fun DeviceIdentificationCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF6366F1).copy(alpha = 0.2f)),
                         contentAlignment = Alignment.Center
@@ -291,23 +318,26 @@ fun DeviceIdentificationCard(
                             imageVector = Icons.Default.Smartphone,
                             contentDescription = null,
                             tint = Color(0xFF818CF8),
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
                     Column {
                         Text(
                             text = "My Device Name",
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = Color.Gray
                         )
                         Text(
                             text = myDeviceName.ifBlank { "Unassigned" },
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -325,7 +355,7 @@ fun DeviceIdentificationCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
+                        .padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
@@ -333,8 +363,8 @@ fun DeviceIdentificationCard(
                         onValueChange = { textInput = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        placeholder = { Text("Enter device name...") },
-                        shape = RoundedCornerShape(12.dp),
+                        placeholder = { Text("Enter name...") },
+                        shape = RoundedCornerShape(10.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color(0xFF6366F1),
                             unfocusedBorderColor = Color(0xFF334155),
@@ -345,7 +375,7 @@ fun DeviceIdentificationCard(
                         )
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     Button(
                         onClick = {
@@ -354,19 +384,23 @@ fun DeviceIdentificationCard(
                                 isEditing = false
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
                     ) {
-                        Text("Save")
+                        Text("Save", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Visible to nearby devices as: '$myDeviceName'",
+                text = "Visible as: '$myDeviceName'",
                 fontSize = 11.sp,
-                color = Color(0xFF10B981)
+                color = Color(0xFF10B981),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -383,20 +417,20 @@ fun ConnectionStatusCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isConnected) Color(0xFF059669).copy(alpha = 0.2f) else Color(0xFF1E293B)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
                         .background(if (isConnected) Color(0xFF10B981) else Color(0xFFF59E0B))
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when (val conn = state.connectionState) {
                         is ConnectionState.ConnectedHost -> "Status: Connected as HOST (${conn.clientName})"
@@ -405,14 +439,17 @@ fun ConnectionStatusCard(
                         is ConnectionState.Connecting -> "Status: ${conn.deviceName}"
                         else -> if (state.starTopologyGuests.isNotEmpty()) "Status: Star Host (${state.starTopologyGuests.size} guests active)" else "Status: Single Device (Ready for P2P Sync)"
                     },
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             AnimatedVisibility(visible = isConnected) {
-                Column(modifier = Modifier.padding(top = 12.dp)) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -420,24 +457,32 @@ fun ConnectionStatusCard(
                         Text(
                             text = "Clock Offset: ${state.clockOffsetMs} ms",
                             color = Color.LightGray,
-                            fontSize = 13.sp
+                            fontSize = 12.sp
                         )
                         Text(
                             text = "RTT: ${state.rttMs} ms",
                             color = Color.LightGray,
-                            fontSize = 13.sp
+                            fontSize = 12.sp
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     OutlinedButton(
                         onClick = onDisconnect,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
                     ) {
-                        Icon(Icons.Default.LinkOff, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Disconnect Session")
+                        Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Disconnect Session",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -455,7 +500,7 @@ fun StarGuestRowItem(guest: ConnectedGuestClient) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -463,19 +508,20 @@ fun StarGuestRowItem(guest: ConnectedGuestClient) {
                 Icon(
                     imageVector = Icons.Default.Devices,
                     contentDescription = null,
-                    tint = Color(0xFF10B981)
+                    tint = Color(0xFF10B981),
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = guest.deviceName,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                     Text(
                         text = "Offset: ${guest.clockOffsetMs}ms | RTT: ${guest.rttMs}ms",
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         color = Color.LightGray
                     )
                 }
@@ -491,46 +537,66 @@ fun PeerRowItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = Icons.Default.Wifi,
                     contentDescription = null,
-                    tint = Color(0xFF6366F1)
+                    tint = Color(0xFF6366F1),
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "${peer.deviceName} (Wi-Fi Direct)",
-                        fontSize = 15.sp,
+                        text = "${peer.deviceName} (P2P)",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = peer.deviceAddress,
-                        fontSize = 12.sp,
-                        color = Color.Gray
+                        fontSize = 11.sp,
+                        color = Color.Gray,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Button(
                 onClick = onConnect,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
             ) {
-                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Pair P2P")
+                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Pair P2P",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -543,46 +609,66 @@ fun LanPeerRowItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = Icons.Default.Router,
                     contentDescription = null,
-                    tint = Color(0xFF10B981)
+                    tint = Color(0xFF10B981),
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
                         text = lanPeer.serviceName,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Local LAN • ${lanPeer.hostAddress.hostAddress}",
-                        fontSize = 12.sp,
-                        color = Color.Gray
+                        text = "LAN • ${lanPeer.hostAddress.hostAddress}",
+                        fontSize = 11.sp,
+                        color = Color.Gray,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Button(
                 onClick = onConnect,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
             ) {
-                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Pair LAN")
+                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Pair LAN",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

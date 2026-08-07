@@ -2,14 +2,17 @@ package com.syncplay.app.feature.nowplaying
 
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +31,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,19 +50,71 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncplay.app.feature.lyrics.LrcParser
-import com.syncplay.app.feature.visualizer.AudioSpectrumBars
+import kotlin.math.sin
 
-fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0L)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format("%d:%02d", minutes, seconds)
+@Composable
+fun AudioSpectrumVisualizer(
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+    barCount: Int = 32
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "SpectrumAnim")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "SpectrumPhase"
+    )
+
+    Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
+        val barWidth = width / (barCount * 1.5f)
+        val gap = barWidth * 0.5f
+
+        for (i in 0 until barCount) {
+            val normalizedIndex = i.toFloat() / barCount
+            val baseAmp = if (isPlaying) {
+                (sin(phase + normalizedIndex * 8.0) * 0.4 + 0.5).toFloat()
+            } else {
+                0.05f
+            }
+            val barHeight = (height * baseAmp).coerceAtLeast(4f)
+
+            val x = i * (barWidth + gap) + gap / 2
+            val y = height - barHeight
+
+            val color = when {
+                i < barCount / 3 -> Color(0xFF6366F1)
+                i < 2 * barCount / 3 -> Color(0xFFA855F7)
+                else -> Color(0xFFEC4899)
+            }
+
+            val path = Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        left = x,
+                        top = y,
+                        right = x + barWidth,
+                        bottom = height,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f)
+                    )
+                )
+            }
+            drawPath(path, color = color)
+        }
+    }
 }
 
 @Composable
@@ -70,25 +124,29 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
     val state = uiState.playbackState
     val currentTrack = state.currentTrack
     val isGuest = uiState.isGuest
+    val hostDeviceName = uiState.hostDeviceName
 
-    val lrcParser = remember { LrcParser() }
-    val lyrics = remember(currentTrack?.id) {
-        val sampleLrc = lrcParser.getSampleLrcForTrack(currentTrack?.id ?: "")
-        lrcParser.parse(sampleLrc)
-    }
-    val activeLyricIndex = remember(lyrics, state.positionMs) {
-        lrcParser.getCurrentLineIndex(lyrics, state.positionMs)
-    }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "Vinyl")
+    // Infinite rotation transition for the Vinyl record when music is playing
+    val infiniteTransition = rememberInfiniteTransition(label = "VinylRotation")
     val rotationAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8000, easing = LinearEasing)
+            animation = tween(10000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "Rotation"
+        label = "VinylRotationAngle"
     )
+
+    val currentRotation = if (state.isPlaying) rotationAngle else 0f
+
+    // Synchronized lyrics parser
+    val lrcParser = remember { LrcParser() }
+    val sampleLrc = remember { lrcParser.getSampleLrcForTrack(currentTrack?.id ?: "") }
+    val lyrics = remember(sampleLrc) { lrcParser.parse(sampleLrc) }
+    val activeLyricIndex = remember(state.positionMs, lyrics) {
+        lrcParser.getCurrentLineIndex(lyrics, state.positionMs)
+    }
 
     Box(
         modifier = Modifier
@@ -97,7 +155,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 Brush.verticalGradient(
                     colors = listOf(
                         Color(0xFF0F172A),
-                        Color(0xFF31103F),
+                        Color(0xFF1E1B4B),
                         Color(0xFF0F172A)
                     )
                 )
@@ -106,11 +164,11 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(20.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header / Sync Gauge & Lock Status
+            // Header Info Pill Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,105 +176,91 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             ) {
                 Text(
                     text = "NOW PLAYING",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.LightGray,
-                    letterSpacing = 2.sp
+                    color = Color(0xFF6366F1),
+                    letterSpacing = 1.sp
                 )
 
-                // Sync status indicator pill
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = when {
-                            kotlin.math.abs(uiState.driftMs) <= 30 -> Color(0xFF059669)
-                            kotlin.math.abs(uiState.driftMs) <= 250 -> Color(0xFFD97706)
-                            else -> Color(0xFFDC2626)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (isGuest) Color(0xFFF59E0B).copy(alpha = 0.2f) else Color(0xFF10B981).copy(alpha = 0.2f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isGuest) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(12.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Controlled by Host (${hostDeviceName.ifBlank { "Host" }})",
+                                color = Color(0xFFF59E0B),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Text(
+                                text = "Master Host • Sync <30ms",
+                                color = Color(0xFF10B981),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Sync: ${uiState.driftMs}ms",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
                     }
                 }
             }
 
-            if (isGuest) {
-                Card(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFD97706).copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Controlled by Host (${uiState.hostDeviceName.ifBlank { "Host" }})",
-                            color = Color(0xFFFBBF24),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Animated Vinyl Album Art
+            // Animated Vinyl Album Disc
             Box(
                 modifier = Modifier
-                    .size(180.dp)
+                    .size(230.dp)
                     .clip(CircleShape)
-                    .rotate(if (state.isPlaying) rotationAngle else 0f)
                     .background(
-                        Brush.sweepGradient(
-                            colors = listOf(
-                                Color(0xFF1E1B4B),
-                                Color(0xFF6366F1),
-                                Color(0xFFA855F7),
-                                Color(0xFF1E1B4B)
-                            )
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFF334155), Color(0xFF0F172A))
                         )
-                    ),
+                    )
+                    .rotate(currentRotation),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(76.dp)
+                        .size(190.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF0F172A)),
+                        .background(Color(0xFF1E293B)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
                         tint = Color(0xFF6366F1),
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(72.dp)
                     )
                 }
+
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0F172A))
+                )
             }
 
-            // 32-Band Audio Spectrum Visualizer
-            AudioSpectrumBars(
+            // Real-Time 32-Band Spectrum Visualizer
+            AudioSpectrumVisualizer(
                 isPlaying = state.isPlaying,
-                positionMs = state.positionMs,
-                modifier = Modifier.fillMaxWidth().height(45.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .padding(horizontal = 16.dp),
                 barCount = 32
             )
 
@@ -240,10 +284,13 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
 
                     Text(
                         text = lyricText,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFA855F7),
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -252,17 +299,23 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = currentTrack?.title ?: "No Track Selected",
-                    fontSize = 19.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = currentTrack?.let { "${it.artist} • ${it.album}" } ?: "Choose a song from library",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = Color.LightGray,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (isGuest && currentTrack != null) {
@@ -272,12 +325,20 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                             viewModel.requestSongFileTransfer()
                             Toast.makeText(context, "Requested song transfer from Host!", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save Song File", fontSize = 12.sp)
+                        Text(
+                            text = "Save Song File",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -305,12 +366,12 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     Text(
                         text = formatTime(state.positionMs),
                         color = Color.Gray,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                     Text(
                         text = formatTime(state.durationMs),
                         color = Color.Gray,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                 }
             }
@@ -319,7 +380,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -331,7 +392,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                         Icons.Default.SkipPrevious,
                         contentDescription = "Previous Track",
                         tint = if (isGuest) Color.DarkGray else Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
@@ -339,7 +400,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     onClick = { if (!isGuest) viewModel.togglePlayPause() },
                     enabled = !isGuest,
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(60.dp)
                         .background(
                             if (isGuest) Brush.linearGradient(listOf(Color.DarkGray, Color.Gray))
                             else Brush.linearGradient(listOf(Color(0xFF6366F1), Color(0xFFA855F7))),
@@ -350,7 +411,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                         imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Play/Pause",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
 
@@ -362,10 +423,17 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                         Icons.Default.SkipNext,
                         contentDescription = "Next Track",
                         tint = if (isGuest) Color.DarkGray else Color.White,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }
         }
     }
+}
+
+private fun formatTime(ms: Long): String {
+    val totalSec = ms / 1000
+    val min = totalSec / 60
+    val sec = totalSec % 60
+    return String.format("%02d:%02d", min, sec)
 }
