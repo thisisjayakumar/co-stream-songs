@@ -26,8 +26,13 @@ class DeviceNameManager @Inject constructor(
         private const val KEY_CUSTOM_DEVICE_NAME = "key_custom_device_name"
 
         fun getDefaultSystemDeviceName(): String {
-            val manufacturer = Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
-            val model = Build.MODEL
+            val rawMan = Build.MANUFACTURER
+            val rawMod = Build.MODEL
+            if (rawMan.isNullOrBlank() || rawMod.isNullOrBlank()) {
+                return "Android Device"
+            }
+            val manufacturer = rawMan.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+            val model = rawMod
             return if (model.startsWith(manufacturer, ignoreCase = true)) {
                 model.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
             } else {
