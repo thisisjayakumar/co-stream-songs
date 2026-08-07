@@ -247,10 +247,12 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
 
             // Playback Slider & Timers
             Column(modifier = Modifier.fillMaxWidth()) {
+                val maxDuration = state.durationMs.coerceAtLeast(1L)
+                val clampedPosition = state.positionMs.coerceIn(0L, maxDuration)
                 Slider(
-                    value = state.positionMs.toFloat(),
+                    value = clampedPosition.toFloat(),
                     onValueChange = { viewModel.seekTo(it.toLong()) },
-                    valueRange = 0f..(state.durationMs.coerceAtLeast(1L).toFloat()),
+                    valueRange = 0f..maxDuration.toFloat(),
                     colors = SliderDefaults.colors(
                         thumbColor = Color(0xFF6366F1),
                         activeTrackColor = Color(0xFF6366F1),

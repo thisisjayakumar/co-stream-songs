@@ -107,26 +107,35 @@ class PlaybackManager @Inject constructor(
                     positionMs = 0L
                 )
             }
-            Timber.i("Prepared track: ${track.title} (uri=${track.contentUri}, playWhenReady=$playWhenReady)")
+            Timber.i("Prepared track successfully: '${track.title}' (URI: ${track.contentUri}, playWhenReady: $playWhenReady)")
         } catch (e: Exception) {
-            Timber.e(e, "Failed to prepare track: ${track.title}")
+            Timber.e(e, "Failed to prepare track: '${track.title}' (URI: ${track.contentUri})")
             updateState { it.copy(isPlaying = false) }
         }
     }
 
     fun play() {
         try {
+            val track = currentTrackEntity ?: playbackState.value.currentTrack
+            if (exoPlayer.currentMediaItem == null && track != null) {
+                Timber.w("ExoPlayer media item missing upon play request. Re-preparing track: ${track.title}")
+                prepareTrack(track, playWhenReady = true)
+                return
+            }
             exoPlayer.play()
+            Timber.i("ExoPlayer play() executed successfully")
         } catch (e: Exception) {
-            Timber.e(e, "Error during play()")
+            Timber.e(e, "Error during ExoPlayer play()")
+            updateState { it.copy(isPlaying = false) }
         }
     }
 
     fun pause() {
         try {
             exoPlayer.pause()
+            Timber.i("ExoPlayer pause() executed successfully")
         } catch (e: Exception) {
-            Timber.e(e, "Error during pause()")
+            Timber.e(e, "Error during ExoPlayer pause()")
         }
     }
 

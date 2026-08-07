@@ -43,7 +43,8 @@ import com.syncplay.app.feature.pairing.PairingScreen
 import com.syncplay.app.feature.pairing.PairingViewModel
 import com.syncplay.app.feature.queue.QueueScreen
 import com.syncplay.app.feature.queue.QueueViewModel
-import com.syncplay.app.feature.settings.CalibrationScreen
+import com.syncplay.app.core.logging.DebugLogManager
+import com.syncplay.app.feature.settings.SettingsScreen
 import com.syncplay.app.service.PlaybackForegroundService
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
@@ -54,7 +55,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object NowPlaying : Screen("now_playing", "Playing", Icons.Default.GraphicEq)
     object Queue : Screen("queue", "Queue", Icons.AutoMirrored.Filled.QueueMusic)
     object Pairing : Screen("pairing", "Sync P2P", Icons.Default.WifiTethering)
-    object Calibration : Screen("calibration", "Calibrate", Icons.Default.Tune)
+    object Settings : Screen("settings", "Settings", Icons.Default.Tune)
 }
 
 @AndroidEntryPoint
@@ -65,6 +66,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var acousticCalibrator: AcousticCalibrator
+
+    @Inject
+    lateinit var debugLogManager: DebugLogManager
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -82,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SyncPlayTheme {
-                MainAppShell(btLatencyManager, acousticCalibrator)
+                MainAppShell(btLatencyManager, acousticCalibrator, debugLogManager)
             }
         }
     }
@@ -111,11 +115,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startPlaybackService() {
-        val serviceIntent = Intent(this, PlaybackForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
+        try {
+            val serviceIntent = Intent(this, PlaybackForegroundService::class.java)
             startService(serviceIntent)
+            Timber.i("Started PlaybackForegroundService")
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to start PlaybackForegroundService")
         }
     }
 }
@@ -123,7 +128,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppShell(
     btLatencyManager: BtLatencyManager,
-    acousticCalibrator: AcousticCalibrator
+    acousticCalibrator: AcousticCalibrator,
+    debugLogManager: DebugLogManager
 ) {
     val navController = rememberNavController()
     val items = listOf(
@@ -131,7 +137,7 @@ fun MainAppShell(
         Screen.NowPlaying,
         Screen.Queue,
         Screen.Pairing,
-        Screen.Calibration
+        Screen.Settings
     )
 
     Scaffold(
@@ -197,10 +203,11 @@ fun MainAppShell(
                 val viewModel: PairingViewModel = hiltViewModel()
                 PairingScreen(viewModel = viewModel)
             }
-            composable(Screen.Calibration.route) {
-                CalibrationScreen(
+            composable(Screen.Settings.route) {
+                SettingsScreen(
                     btLatencyManager = btLatencyManager,
-                    acousticCalibrator = acousticCalibrator
+                    acousticCalibrator = acousticCalibrator,
+                    debugLogManager = debugLogManager
                 )
             }
         }

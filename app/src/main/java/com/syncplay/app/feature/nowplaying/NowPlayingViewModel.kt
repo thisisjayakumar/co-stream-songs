@@ -35,16 +35,22 @@ class NowPlayingViewModel @Inject constructor(
 
     fun togglePlayPause() {
         val state = playbackManager.playbackState.value
+        timber.log.Timber.d("togglePlayPause() requested. isPlaying=${state.isPlaying}, track='${state.currentTrack?.title}'")
         if (state.isPlaying) {
             syncCoordinator.initiateSyncedPause()
         } else {
-            state.currentTrack?.let {
-                syncCoordinator.initiateSyncedPlay(it, state.positionMs)
+            val track = state.currentTrack
+            if (track != null) {
+                syncCoordinator.initiateSyncedPlay(track, state.positionMs)
+            } else {
+                timber.log.Timber.w("togglePlayPause() called but currentTrack is null! Triggering playbackManager.play()")
+                playbackManager.play()
             }
         }
     }
 
     fun seekTo(positionMs: Long) {
+        timber.log.Timber.d("seekTo() requested: ${positionMs}ms")
         syncCoordinator.initiateSyncedSeek(positionMs)
     }
 }
