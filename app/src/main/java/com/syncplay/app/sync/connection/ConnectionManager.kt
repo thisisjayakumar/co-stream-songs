@@ -151,15 +151,31 @@ class ConnectionManager @Inject constructor(
         }
     }
 
-    private suspend fun setupActiveSocket(socket: Socket, isHost: Boolean) {
+    fun connectToLanPeer(lanPeer: LanPeerDevice) {
+        _connectionState.value = ConnectionState.Connecting(lanPeer.serviceName)
+        scope.launch {
+            try {
+                val targetPort = if (lanPeer.port > 0) lanPeer.port else PORT
+                Timber.i("Connecting to LAN peer '${lanPeer.serviceName}' at ${lanPeer.hostAddress.hostAddress}:$targetPort")
+                val socket = Socket(lanPeer.hostAddress, targetPort)
+                setupActiveSocket(socket, isHost = false, remoteName = lanPeer.serviceName)
+            } catch (e: Exception) {
+                Timber.e(e, "Error connecting to LAN peer '${lanPeer.serviceName}'")
+                _connectionState.value = ConnectionState.Error("LAN connection failed: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    private suspend fun setupActiveSocket(socket: Socket, isHost: Boolean, remoteName: String? = null) {
         activeSocket = socket
         socketWriter = PrintWriter(socket.getOutputStream(), true)
 
         val remoteIp = socket.inetAddress.hostAddress ?: "Unknown"
+        val displayName = remoteName ?: if (isHost) "Guest Device" else "Host Device"
         _connectionState.value = if (isHost) {
-            ConnectionState.ConnectedHost(remoteIp, "Guest Device")
+            ConnectionState.ConnectedHost(remoteIp, displayName)
         } else {
-            ConnectionState.ConnectedGuest(remoteIp, "Host Device")
+            ConnectionState.ConnectedGuest(remoteIp, displayName)
         }
 
         // Read loop

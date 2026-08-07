@@ -2,6 +2,7 @@ package com.syncplay.app.feature.pairing
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.syncplay.app.core.connection.DeviceNameManager
 import com.syncplay.app.sync.clock.ClockSyncManager
 import com.syncplay.app.sync.connection.AutoReconnectManager
 import com.syncplay.app.sync.connection.ConnectedGuestClient
@@ -16,9 +17,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import timber.log.Timber
 import javax.inject.Inject
 
 data class PairingUiState(
+    val myDeviceName: String = "",
     val connectionState: ConnectionState = ConnectionState.Idle,
     val discoveredPeers: List<PeerDevice> = emptyList(),
     val discoveredLanPeers: List<LanPeerDevice> = emptyList(),
@@ -34,7 +37,8 @@ class PairingViewModel @Inject constructor(
     private val nsdManagerWrapper: NsdManagerWrapper,
     private val starTopologyManager: StarTopologyManager,
     private val clockSyncManager: ClockSyncManager,
-    private val autoReconnectManager: AutoReconnectManager
+    private val autoReconnectManager: AutoReconnectManager,
+    private val deviceNameManager: DeviceNameManager
 ) : ViewModel() {
 
     private val connectionMetricsFlow = combine(
@@ -45,17 +49,29 @@ class PairingViewModel @Inject constructor(
         Triple(offsetNano / 1_000_000L, rttNano / 1_000_000L, isSync)
     }
 
-    val uiState: StateFlow<PairingUiState> = combine(
-        connectionManager.connectionState,
+    private val peersFlow = combine(
         connectionManager.discoveredPeers,
         nsdManagerWrapper.discoveredLanPeers,
+        deviceNameManager.deviceName
+    ) { peers, lanPeers, myName ->
+        val filteredLanPeers = lanPeers.filterNot {
+            it.serviceName.equals(myName, ignoreCase = true) || it.serviceName.contains(myName, ignoreCase = true)
+        }
+        Pair(peers, filteredLanPeers)
+    }
+
+    val uiState: StateFlow<PairingUiState> = combine(
+        deviceNameManager.deviceName,
+        connectionManager.connectionState,
+        peersFlow,
         starTopologyManager.connectedGuests,
         connectionMetricsFlow
-    ) { connState, peers, lanPeers, starGuests, (offsetMs, rttMs, isSync) ->
+    ) { myName, connState, (peers, filteredLanPeers), starGuests, (offsetMs, rttMs, isSync) ->
         PairingUiState(
+            myDeviceName = myName,
             connectionState = connState,
             discoveredPeers = peers,
-            discoveredLanPeers = lanPeers,
+            discoveredLanPeers = filteredLanPeers,
             starTopologyGuests = starGuests,
             clockOffsetMs = offsetMs,
             rttMs = rttMs,
@@ -64,13 +80,25 @@ class PairingViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Lazily, PairingUiState())
 
     fun startDiscovery() {
+        val myName = deviceNameManager.getDeviceName()
         connectionManager.startPeerDiscovery()
         nsdManagerWrapper.startDiscovery()
-        nsdManagerWrapper.registerService(8888, "MyDevice")
+        nsdManagerWrapper.registerService(8888, myName)
+        Timber.i("Started discovery and registered mDNS LAN service as '$myName'")
+    }
+
+    fun updateDeviceName(newName: String) {
+        deviceNameManager.setDeviceName(newName)
+        val updatedName = deviceNameManager.getDeviceName()
+        nsdManagerWrapper.registerService(8888, updatedName)
     }
 
     fun connectToPeer(device: PeerDevice) {
         connectionManager.connectToPeer(device)
+    }
+
+    fun connectToLanPeer(lanPeer: LanPeerDevice) {
+        connectionManager.connectToLanPeer(lanPeer)
     }
 
     fun disconnect() {

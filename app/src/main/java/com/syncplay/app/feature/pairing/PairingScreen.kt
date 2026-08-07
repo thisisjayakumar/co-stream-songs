@@ -1,6 +1,5 @@
 package com.syncplay.app.feature.pairing
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +18,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Button
@@ -31,12 +33,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,8 +97,16 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 text = "Connect multiple guest devices (3+) simultaneously anchored to a central host clock.",
                 fontSize = 13.sp,
                 color = Color.LightGray,
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 14.dp)
             )
+
+            // Device Name Customization Card
+            DeviceIdentificationCard(
+                myDeviceName = state.myDeviceName,
+                onUpdateName = { viewModel.updateDeviceName(it) }
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Current Connection Status Card
             ConnectionStatusCard(state, onDisconnect = { viewModel.disconnect() })
@@ -160,10 +176,10 @@ fun PairingScreen(viewModel: PairingViewModel) {
                         Icon(
                             imageVector = Icons.Default.WifiTethering,
                             contentDescription = null,
-                            tint = Color.Gray,
-                            modifier = Modifier.size(40.dp)
+                            tint = Color(0xFF6366F1),
+                            modifier = Modifier.size(38.dp)
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Scanning nearby Wi-Fi Direct & LAN devices...",
                             color = Color.Gray,
@@ -179,10 +195,122 @@ fun PairingScreen(viewModel: PairingViewModel) {
                         PeerRowItem(peer = peer, onConnect = { viewModel.connectToPeer(peer) })
                     }
                     items(state.discoveredLanPeers) { lanPeer ->
-                        LanPeerRowItem(lanPeer = lanPeer)
+                        LanPeerRowItem(lanPeer = lanPeer, onConnect = { viewModel.connectToLanPeer(lanPeer) })
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun DeviceIdentificationCard(
+    myDeviceName: String,
+    onUpdateName: (String) -> Unit
+) {
+    var isEditing by remember { mutableStateOf(false) }
+    var textInput by remember(myDeviceName) { mutableStateOf(myDeviceName) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF6366F1).copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Smartphone,
+                            contentDescription = null,
+                            tint = Color(0xFF818CF8),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column {
+                        Text(
+                            text = "My Device Name",
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = myDeviceName.ifBlank { "Unassigned" },
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+
+                IconButton(onClick = { isEditing = !isEditing }) {
+                    Icon(
+                        imageVector = if (isEditing) Icons.Default.Check else Icons.Default.Edit,
+                        contentDescription = "Edit Device Name",
+                        tint = Color(0xFF818CF8)
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = isEditing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = textInput,
+                        onValueChange = { textInput = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Enter device name...") },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF6366F1),
+                            unfocusedBorderColor = Color(0xFF334155),
+                            focusedContainerColor = Color(0xFF0F172A),
+                            unfocusedContainerColor = Color(0xFF0F172A),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = {
+                            if (textInput.isNotBlank()) {
+                                onUpdateName(textInput)
+                                isEditing = false
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+                    ) {
+                        Text("Save")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Visible to nearby devices as: '$myDeviceName'",
+                fontSize = 11.sp,
+                color = Color(0xFF10B981)
+            )
         }
     }
 }
@@ -353,7 +481,10 @@ fun PeerRowItem(
 }
 
 @Composable
-fun LanPeerRowItem(lanPeer: LanPeerDevice) {
+fun LanPeerRowItem(
+    lanPeer: LanPeerDevice,
+    onConnect: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -375,13 +506,13 @@ fun LanPeerRowItem(lanPeer: LanPeerDevice) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "${lanPeer.serviceName} (Local LAN)",
+                        text = lanPeer.serviceName,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                     Text(
-                        text = "${lanPeer.hostAddress.hostAddress}:${lanPeer.port}",
+                        text = "Local LAN • ${lanPeer.hostAddress.hostAddress}",
                         fontSize = 12.sp,
                         color = Color.Gray
                     )
@@ -389,7 +520,7 @@ fun LanPeerRowItem(lanPeer: LanPeerDevice) {
             }
 
             Button(
-                onClick = {},
+                onClick = onConnect,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
             ) {
