@@ -4,6 +4,7 @@ import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.BtLatencyManager
 import com.syncplay.app.core.media.PlaybackManager
 import com.syncplay.app.core.media.PlaybackState
+import com.syncplay.app.feature.library.MusicLibraryRepository
 import com.syncplay.app.sync.clock.ClockSyncManager
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.ConnectionState
@@ -36,6 +37,7 @@ class SyncCoordinatorTest {
     private lateinit var mockClockSyncManager: ClockSyncManager
     private lateinit var mockPlaybackManager: PlaybackManager
     private lateinit var mockBtLatencyManager: BtLatencyManager
+    private lateinit var mockRepository: MusicLibraryRepository
 
     private val sampleTrack = TrackEntity("1", "Test Song", "Artist", "Album", 180000L, "uri", "hash", 1000L)
 
@@ -48,12 +50,14 @@ class SyncCoordinatorTest {
         mockClockSyncManager = mock()
         mockPlaybackManager = mock()
         mockBtLatencyManager = mock()
+        mockRepository = mock()
 
         whenever(mockConnectionManager.connectionState).thenReturn(MutableStateFlow(ConnectionState.Idle))
         whenever(mockConnectionManager.incomingMessages).thenReturn(MutableSharedFlow())
         whenever(mockStarTopologyManager.connectedGuests).thenReturn(MutableStateFlow(emptyList()))
         whenever(mockPlaybackManager.playbackState).thenReturn(MutableStateFlow(PlaybackState()))
         whenever(mockBtLatencyManager.getEstimatedOutputDeviceLatencyMs()).thenReturn(0)
+        whenever(mockRepository.tracks).thenReturn(MutableStateFlow(listOf(sampleTrack)))
     }
 
     @After
@@ -71,7 +75,8 @@ class SyncCoordinatorTest {
             mockStarTopologyManager,
             mockClockSyncManager,
             mockPlaybackManager,
-            mockBtLatencyManager
+            mockBtLatencyManager,
+            mockRepository
         )
 
         coordinator.initiateSyncedPlay(sampleTrack, startPositionMs = 0L)
@@ -91,7 +96,8 @@ class SyncCoordinatorTest {
             mockStarTopologyManager,
             mockClockSyncManager,
             mockPlaybackManager,
-            mockBtLatencyManager
+            mockBtLatencyManager,
+            mockRepository
         )
 
         coordinator.initiateSyncedPlay(sampleTrack, startPositionMs = 45000L)

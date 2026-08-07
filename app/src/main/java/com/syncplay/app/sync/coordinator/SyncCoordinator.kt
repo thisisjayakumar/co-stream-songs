@@ -3,6 +3,7 @@ package com.syncplay.app.sync.coordinator
 import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.BtLatencyManager
 import com.syncplay.app.core.media.PlaybackManager
+import com.syncplay.app.feature.library.MusicLibraryRepository
 import com.syncplay.app.sync.clock.ClockSyncManager
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.ConnectionState
@@ -16,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -28,7 +30,8 @@ class SyncCoordinator @Inject constructor(
     private val starTopologyManager: StarTopologyManager,
     private val clockSyncManager: ClockSyncManager,
     private val playbackManager: PlaybackManager,
-    private val btLatencyManager: BtLatencyManager
+    private val btLatencyManager: BtLatencyManager,
+    private val repository: MusicLibraryRepository
 ) {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -140,7 +143,7 @@ class SyncCoordinator @Inject constructor(
         }
 
         // P2P Synced mode: 200ms lead time for fast network packet distribution
-        val leadTimeNano = 200_000_000L 
+        val leadTimeNano = 200_000_000L
         val localStartClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
 
         val loadMsg = SyncMessage.LoadTrack(
@@ -220,6 +223,9 @@ class SyncCoordinator @Inject constructor(
                 val offset = ((msg.t2RemoteNano - msg.t1LocalNano) + (msg.t3RemoteNano - t4)) / 2
                 starTopologyManager.updateGuestMetrics(guestId, offset / 1_000_000L, rtt / 1_000_000L)
             }
+            is SyncMessage.LoadTrack -> {
+                handleIncomingLoadTrack(msg)
+            }
             else -> {}
         }
     }
@@ -246,6 +252,9 @@ class SyncCoordinator @Inject constructor(
                     t4Nano = t4
                 )
             }
+            is SyncMessage.LoadTrack -> {
+                handleIncomingLoadTrack(msg)
+            }
             is SyncMessage.PlayAt -> {
                 val guestLocalTargetClock = clockSyncManager.remoteToLocalNano(msg.targetClockNano)
                 scheduleLocalPlayAt(guestLocalTargetClock, msg.startPositionMs)
@@ -262,6 +271,42 @@ class SyncCoordinator @Inject constructor(
                 processHeartbeatAndCorrectDrift(msg)
             }
             else -> {}
+        }
+    }
+
+    private fun handleIncomingLoadTrack(msg: SyncMessage.LoadTrack) {
+        scope.launch {
+            val currentTrack = playbackManager.playbackState.value.currentTrack
+            if (currentTrack?.id == msg.trackId) {
+                Timber.d("LoadTrack: Track '${msg.title}' already loaded on guest.")
+                return@launch
+            }
+
+            Timber.i("Guest processing LoadTrack: '${msg.title}' by '${msg.artist}' (ID: ${msg.trackId})")
+            val localTracks = repository.tracks.firstOrNull() ?: emptyList()
+            val matchingLocal = localTracks.firstOrNull { it.id == msg.trackId }
+                ?: localTracks.firstOrNull { it.hash.isNotBlank() && it.hash == msg.hash }
+                ?: localTracks.firstOrNull { it.title.equals(msg.title, ignoreCase = true) }
+                ?: localTracks.firstOrNull { it.title.contains(msg.title, ignoreCase = true) || msg.title.contains(it.title, ignoreCase = true) }
+
+            val trackToPrepare = if (matchingLocal != null) {
+                Timber.i("Guest matched local audio file: '${matchingLocal.title}' (${matchingLocal.contentUri})")
+                matchingLocal
+            } else {
+                Timber.i("Guest track not found locally. Preparing remote track details with fallback stream.")
+                TrackEntity(
+                    id = msg.trackId,
+                    title = msg.title,
+                    artist = msg.artist,
+                    album = msg.album,
+                    durationMs = msg.durationMs,
+                    contentUri = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+                    hash = msg.hash,
+                    fileSizeBytes = msg.fileSizeBytes
+                )
+            }
+
+            playbackManager.prepareTrack(trackToPrepare, playWhenReady = false)
         }
     }
 
@@ -305,6 +350,12 @@ class SyncCoordinator @Inject constructor(
     }
 
     private fun processHeartbeatAndCorrectDrift(msg: SyncMessage.Heartbeat) {
+        val currentTrack = playbackManager.playbackState.value.currentTrack
+        if (currentTrack == null || currentTrack.id != msg.trackId) {
+            // Track is not yet loaded into ExoPlayer on guest! Don't process drift until track is prepared.
+            return
+        }
+
         val nowNano = clockSyncManager.getLocalMonotonicNano()
         val hostClockLocalNano = clockSyncManager.remoteToLocalNano(msg.clockTimeNano)
         val elapsedSinceHeartbeatMs = (nowNano - hostClockLocalNano) / 1_000_000L
