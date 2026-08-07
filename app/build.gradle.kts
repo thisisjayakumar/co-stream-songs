@@ -37,7 +37,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             val relSigningConfig = signingConfigs.findByName("release")
             if (relSigningConfig?.storeFile?.exists() == true) {
                 signingConfig = relSigningConfig

@@ -25,12 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -57,6 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.syncplay.app.core.session.AppMode
+import com.syncplay.app.feature.common.CreateSessionDialog
 import com.syncplay.app.feature.lyrics.LrcParser
 import kotlin.math.sin
 
@@ -121,10 +125,23 @@ fun AudioSpectrumVisualizer(
 fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val showSessionPrompt by viewModel.showSessionPrompt.collectAsState()
     val state = uiState.playbackState
     val currentTrack = state.currentTrack
     val isGuest = uiState.isGuest
     val hostDeviceName = uiState.hostDeviceName
+    val appMode = uiState.appMode
+    val activeSessionTitle = uiState.activeSessionTitle
+
+    if (showSessionPrompt) {
+        CreateSessionDialog(
+            initialTitle = activeSessionTitle ?: "My P2P Session 🎉",
+            onDismiss = { viewModel.dismissSessionPrompt() },
+            onConfirm = { title ->
+                viewModel.createSessionAndPlay(title)
+            }
+        )
+    }
 
     // Infinite rotation transition for the Vinyl record when music is playing
     val infiniteTransition = rememberInfiniteTransition(label = "VinylRotation")
@@ -174,18 +191,31 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "NOW PLAYING",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF6366F1),
-                    letterSpacing = 1.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (appMode == AppMode.P2P_GROUP) Icons.Default.WifiTethering else Icons.Default.Headphones,
+                        contentDescription = null,
+                        tint = if (appMode == AppMode.P2P_GROUP) Color(0xFF6366F1) else Color(0xFF10B981),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (appMode == AppMode.P2P_GROUP) "P2P GROUP PLAYING" else "LOCAL PLAYER",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (appMode == AppMode.P2P_GROUP) Color(0xFF6366F1) else Color(0xFF10B981),
+                        letterSpacing = 1.sp
+                    )
+                }
 
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isGuest) Color(0xFFF59E0B).copy(alpha = 0.2f) else Color(0xFF10B981).copy(alpha = 0.2f))
+                        .background(
+                            if (isGuest) Color(0xFFF59E0B).copy(alpha = 0.2f)
+                            else if (appMode == AppMode.P2P_GROUP) Color(0xFF6366F1).copy(alpha = 0.2f)
+                            else Color(0xFF10B981).copy(alpha = 0.2f)
+                        )
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,8 +233,8 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                             )
                         } else {
                             Text(
-                                text = "Master Host • Sync <30ms",
-                                color = Color(0xFF10B981),
+                                text = if (appMode == AppMode.P2P_GROUP) (activeSessionTitle ?: "P2P Session Required") else "Local Audio Mode",
+                                color = if (appMode == AppMode.P2P_GROUP) Color(0xFF818CF8) else Color(0xFF10B981),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,

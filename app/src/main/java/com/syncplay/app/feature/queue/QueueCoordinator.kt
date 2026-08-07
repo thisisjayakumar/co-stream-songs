@@ -1,5 +1,6 @@
 package com.syncplay.app.feature.queue
 
+import com.syncplay.app.core.connection.DeviceNameManager
 import com.syncplay.app.core.database.ChatMessageDao
 import com.syncplay.app.core.database.ChatMessageEntity
 import com.syncplay.app.core.database.QueueItem
@@ -7,6 +8,7 @@ import com.syncplay.app.core.database.SessionHistoryDao
 import com.syncplay.app.core.database.SessionHistoryEntity
 import com.syncplay.app.core.database.SessionTrackHistoryEntity
 import com.syncplay.app.core.database.TrackEntity
+import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.StarTopologyManager
 import com.syncplay.app.sync.protocol.SyncMessage
@@ -33,9 +35,16 @@ class QueueCoordinator @Inject constructor(
     private val connectionManager: ConnectionManager,
     private val starTopologyManager: StarTopologyManager,
     private val chatMessageDao: ChatMessageDao,
-    private val sessionHistoryDao: SessionHistoryDao
+    private val sessionHistoryDao: SessionHistoryDao,
+    private val deviceNameManager: DeviceNameManager
 ) {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    private val _appMode = MutableStateFlow(AppMode.LOCAL)
+    val appMode: StateFlow<AppMode> = _appMode.asStateFlow()
+
+    private val _activeSession = MutableStateFlow<SessionHistoryEntity?>(null)
+    val activeSession: StateFlow<SessionHistoryEntity?> = _activeSession.asStateFlow()
 
     private val _queueState = MutableStateFlow<List<QueueItem>>(emptyList())
     val queueState: StateFlow<List<QueueItem>> = _queueState.asStateFlow()
@@ -43,27 +52,12 @@ class QueueCoordinator @Inject constructor(
     val chatMessages: Flow<List<ChatMessageEntity>> = chatMessageDao.getAllMessages()
     val sessionHistory: Flow<List<SessionHistoryEntity>> = sessionHistoryDao.getAllSessions()
 
-    private val _currentSessionTitle = MutableStateFlow("SyncPlay Session 🎉")
-    val currentSessionTitle: StateFlow<String> = _currentSessionTitle.asStateFlow()
+    private val _currentSessionTitle = MutableStateFlow<String?>(null)
+    val currentSessionTitle: StateFlow<String?> = _currentSessionTitle.asStateFlow()
 
-    private var activeSessionId = UUID.randomUUID().toString()
     private val json = Json { ignoreUnknownKeys = true }
 
     init {
-        // Create initial active session
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        scope.launch {
-            sessionHistoryDao.insertSession(
-                SessionHistoryEntity(
-                    id = activeSessionId,
-                    sessionTitle = _currentSessionTitle.value,
-                    hostName = "Host Device",
-                    startTimeMs = System.currentTimeMillis(),
-                    dateString = todayStr
-                )
-            )
-        }
-
         // Observe incoming wire messages for queue, chat, and sessions
         scope.launch {
             connectionManager.incomingMessages.collect { msg ->
@@ -72,38 +66,117 @@ class QueueCoordinator @Inject constructor(
         }
     }
 
-    fun renameSession(newTitle: String) {
-        val trimmed = newTitle.trim().ifBlank { "SyncPlay Session 🎉" }
-        _currentSessionTitle.value = trimmed
+    fun setAppMode(mode: AppMode) {
+        _appMode.value = mode
+        Timber.i("Switched AppMode to: $mode")
+    }
+
+    fun createHostSession(sessionTitle: String): SessionHistoryEntity {
+        val trimmed = sessionTitle.trim().ifBlank { "${deviceNameManager.getDeviceName()}'s Party" }
+        val newSessionId = UUID.randomUUID().toString()
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val hostName = deviceNameManager.getDeviceName()
+        val startTime = System.currentTimeMillis()
+
+        val entity = SessionHistoryEntity(
+            id = newSessionId,
+            sessionTitle = trimmed,
+            hostName = hostName,
+            startTimeMs = startTime,
+            dateString = todayStr
+        )
+
+        _activeSession.value = entity
+        _currentSessionTitle.value = trimmed
 
         scope.launch {
-            sessionHistoryDao.insertSession(
-                SessionHistoryEntity(
-                    id = activeSessionId,
-                    sessionTitle = trimmed,
-                    hostName = "Host",
-                    startTimeMs = System.currentTimeMillis(),
-                    dateString = todayStr
-                )
-            )
+            sessionHistoryDao.insertSession(entity)
         }
 
         val updateMsg = SyncMessage.SessionMetadataUpdate(
-            sessionId = activeSessionId,
+            sessionId = newSessionId,
             sessionTitle = trimmed,
-            hostName = "Host",
-            startTimeMs = System.currentTimeMillis()
+            hostName = hostName,
+            startTimeMs = startTime
         )
         connectionManager.sendMessage(updateMsg)
         starTopologyManager.broadcastToAllGuests(updateMsg)
+
+        Timber.i("Created new Host P2P Session: '$trimmed' (ID: $newSessionId)")
+        return entity
+    }
+
+    fun joinGuestSession(sessionId: String, sessionTitle: String, hostName: String, startTimeMs: Long): SessionHistoryEntity {
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(startTimeMs))
+        val entity = SessionHistoryEntity(
+            id = sessionId,
+            sessionTitle = sessionTitle,
+            hostName = hostName,
+            startTimeMs = startTimeMs,
+            dateString = todayStr
+        )
+
+        _activeSession.value = entity
+        _currentSessionTitle.value = sessionTitle
+
+        scope.launch {
+            sessionHistoryDao.insertSession(entity)
+        }
+        Timber.i("Joined Guest P2P Session: '$sessionTitle' (Host: $hostName, ID: $sessionId)")
+        return entity
+    }
+
+    fun leaveOrEndSession() {
+        val active = _activeSession.value
+        if (active != null) {
+            val updateMsg = SyncMessage.SessionMetadataUpdate(
+                sessionId = active.id,
+                sessionTitle = active.sessionTitle,
+                hostName = active.hostName,
+                startTimeMs = active.startTimeMs,
+                isEnded = true
+            )
+            connectionManager.sendMessage(updateMsg)
+            starTopologyManager.broadcastToAllGuests(updateMsg)
+            Timber.i("Ended/Left active P2P Session: '${active.sessionTitle}'")
+        }
+        _activeSession.value = null
+        _currentSessionTitle.value = null
+    }
+
+    fun renameSession(newTitle: String) {
+        val active = _activeSession.value
+        if (active == null) {
+            createHostSession(newTitle)
+            return
+        }
+
+        val trimmed = newTitle.trim().ifBlank { "${active.hostName}'s Party" }
+        _currentSessionTitle.value = trimmed
+        val updatedEntity = active.copy(sessionTitle = trimmed)
+        _activeSession.value = updatedEntity
+
+        scope.launch {
+            sessionHistoryDao.insertSession(updatedEntity)
+        }
+
+        val updateMsg = SyncMessage.SessionMetadataUpdate(
+            sessionId = active.id,
+            sessionTitle = trimmed,
+            hostName = active.hostName,
+            startTimeMs = active.startTimeMs
+        )
+        connectionManager.sendMessage(updateMsg)
+        starTopologyManager.broadcastToAllGuests(updateMsg)
+        Timber.i("Renamed active session to: '$trimmed'")
     }
 
     fun recordTrackPlayedInSession(title: String, artist: String) {
+        val active = _activeSession.value ?: return
         scope.launch {
             sessionHistoryDao.insertSessionTrack(
                 SessionTrackHistoryEntity(
-                    sessionId = activeSessionId,
+                    sessionId = active.id,
                     trackTitle = title,
                     artist = artist,
                     playedTimeMs = System.currentTimeMillis()
@@ -238,19 +311,12 @@ class QueueCoordinator @Inject constructor(
                 }
             }
             is SyncMessage.SessionMetadataUpdate -> {
-                activeSessionId = msg.sessionId
-                _currentSessionTitle.value = msg.sessionTitle
-                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(msg.startTimeMs))
-                scope.launch {
-                    sessionHistoryDao.insertSession(
-                        SessionHistoryEntity(
-                            id = msg.sessionId,
-                            sessionTitle = msg.sessionTitle,
-                            hostName = msg.hostName,
-                            startTimeMs = msg.startTimeMs,
-                            dateString = todayStr
-                        )
-                    )
+                if (msg.isEnded) {
+                    _activeSession.value = null
+                    _currentSessionTitle.value = null
+                    Timber.i("P2P Session ended by Host: ${msg.sessionTitle}")
+                } else {
+                    joinGuestSession(msg.sessionId, msg.sessionTitle, msg.hostName, msg.startTimeMs)
                 }
             }
             else -> {}

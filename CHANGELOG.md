@@ -4,6 +4,23 @@ All notable changes, feature additions, bug fixes, and architectural improvement
 
 ---
 
+## [[1.3.0]] - 2026-08-07
+
+### 🚀 Added
+- **App Mode Switch (`Local` <-> `Broadcast / P2P Group`)**: Added top bar mode toggle (`AppModeHeader`) allowing users to dynamically switch between normal standalone local music player mode and P2P broadcast group mode.
+- **Session Requirement for P2P Mode**: Single device / local mode no longer creates default sessions. In P2P mode, playback strictly requires an active P2P session. Attempting playback prompts the host to name and create a session.
+- **Auto-Host & Session Title Propagation**: Initiating P2P pairing automatically designates the user as Host, auto-creates/names the session, and includes `sessionTitle` in pairing requests so guests see the session name while pairing.
+- **Session Lifecycle & Multiple Session Transitions**: Users can end or leave sessions and start/join new sessions seamlessly. Tracks played in P2P mode are logged under that specific active session ID only.
+- **Interactive `CreateSessionDialog`**: Custom Compose dialog for creating and naming P2P sessions on demand.
+
+### ⚡ APK Size Optimization
+- **87% APK Size Reduction (47 MB ➔ 6.2 MB)**: Enabled R8 code minification (`isMinifyEnabled = true`), resource shrinking (`isShrinkResources = true`), and custom ProGuard rules ([`proguard-rules.pro`](file:///home/njayakumar/Documents/projects/co-stream/app/proguard-rules.pro)). Removed unused `material-icons-extended` vector classes and unreferenced library bytecode from DEX files.
+
+### 🧪 Test Coverage
+- Added `AppModeSessionTest` unit test suite covering single mode (no-session default), mode switching, P2P session creation, track logging, session renaming, and end session lifecycle.
+
+---
+
 ## [[1.2.0]] - 2026-08-07
 
 ### 🚀 Added

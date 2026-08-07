@@ -3,7 +3,9 @@ package com.syncplay.app.feature.nowplaying
 import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.PlaybackManager
 import com.syncplay.app.core.media.PlaybackState
+import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.feature.library.MusicLibraryRepository
+import com.syncplay.app.feature.queue.QueueCoordinator
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.ConnectionState
 import com.syncplay.app.sync.coordinator.SyncCoordinator
@@ -30,6 +32,7 @@ class NowPlayingViewModelTest {
     private lateinit var mockSyncCoordinator: SyncCoordinator
     private lateinit var mockRepository: MusicLibraryRepository
     private lateinit var mockConnectionManager: ConnectionManager
+    private lateinit var mockQueueCoordinator: QueueCoordinator
 
     private val sampleTrack1 = TrackEntity("1", "Track One", "Artist A", "Album A", 180000L, "uri1", "hash1", 1000L)
     private val sampleTrack2 = TrackEntity("2", "Track Two", "Artist B", "Album B", 200000L, "uri2", "hash2", 2000L)
@@ -42,11 +45,15 @@ class NowPlayingViewModelTest {
         mockSyncCoordinator = mock()
         mockRepository = mock()
         mockConnectionManager = mock()
+        mockQueueCoordinator = mock()
 
         whenever(mockPlaybackManager.playbackState).thenReturn(MutableStateFlow(PlaybackState(currentTrack = sampleTrack1, isPlaying = true, positionMs = 1000L)))
         whenever(mockSyncCoordinator.currentDriftMs).thenReturn(MutableStateFlow(0L))
         whenever(mockRepository.tracks).thenReturn(MutableStateFlow(listOf(sampleTrack1, sampleTrack2)))
         whenever(mockConnectionManager.connectionState).thenReturn(MutableStateFlow(ConnectionState.Idle))
+        whenever(mockQueueCoordinator.appMode).thenReturn(MutableStateFlow(AppMode.LOCAL))
+        whenever(mockQueueCoordinator.activeSession).thenReturn(MutableStateFlow(null))
+        whenever(mockQueueCoordinator.currentSessionTitle).thenReturn(MutableStateFlow(null))
     }
 
     @After
@@ -56,7 +63,7 @@ class NowPlayingViewModelTest {
 
     @Test
     fun testTogglePlayPause_whenPlaying_initiatesSyncedPause() {
-        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager)
+        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager, mockQueueCoordinator)
         viewModel.togglePlayPause()
 
         verify(mockSyncCoordinator).initiateSyncedPause()
@@ -64,7 +71,7 @@ class NowPlayingViewModelTest {
 
     @Test
     fun testPlayNextTrack_advancesToNextTrackInRepository() = runTest {
-        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager)
+        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager, mockQueueCoordinator)
         viewModel.playNextTrack()
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -75,7 +82,7 @@ class NowPlayingViewModelTest {
     fun testPlayPreviousTrack_whenPositionGreaterThan3s_seeksToStart() = runTest {
         whenever(mockPlaybackManager.playbackState).thenReturn(MutableStateFlow(PlaybackState(currentTrack = sampleTrack2, positionMs = 5000L)))
 
-        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager)
+        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager, mockQueueCoordinator)
         viewModel.playPreviousTrack()
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -86,7 +93,7 @@ class NowPlayingViewModelTest {
     fun testPlayPreviousTrack_whenPositionLessThan3s_skipsToPreviousTrack() = runTest {
         whenever(mockPlaybackManager.playbackState).thenReturn(MutableStateFlow(PlaybackState(currentTrack = sampleTrack2, positionMs = 1000L)))
 
-        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager)
+        val viewModel = NowPlayingViewModel(mockPlaybackManager, mockSyncCoordinator, mockRepository, mockConnectionManager, mockQueueCoordinator)
         viewModel.playPreviousTrack()
         testDispatcher.scheduler.advanceUntilIdle()
 

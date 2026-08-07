@@ -7,6 +7,7 @@ import com.syncplay.app.core.database.ChatMessageEntity
 import com.syncplay.app.core.database.QueueItem
 import com.syncplay.app.core.database.SessionHistoryEntity
 import com.syncplay.app.core.database.TrackEntity
+import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.ConnectionState
 import com.syncplay.app.sync.coordinator.SyncCoordinator
@@ -19,17 +20,25 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class QueueUiState(
+    val appMode: AppMode = AppMode.LOCAL,
+    val activeSession: SessionHistoryEntity? = null,
     val queueItems: List<QueueItem> = emptyList(),
     val chatMessages: List<ChatMessageEntity> = emptyList(),
     val sessionHistory: List<SessionHistoryEntity> = emptyList(),
-    val currentSessionTitle: String = "SyncPlay Session 🎉",
+    val currentSessionTitle: String? = null,
     val isGuest: Boolean = false,
     val myDeviceName: String = "Me"
 )
 
-private data class SessionInfoTuple(
+private data class SessionTitleTuple(
+    val activeSession: SessionHistoryEntity?,
     val history: List<SessionHistoryEntity>,
-    val title: String,
+    val title: String?
+)
+
+private data class SessionInfoTuple(
+    val appMode: AppMode,
+    val sessionTitleTuple: SessionTitleTuple,
     val isGuest: Boolean,
     val myName: String
 )
@@ -42,14 +51,22 @@ class QueueViewModel @Inject constructor(
     private val deviceNameManager: DeviceNameManager
 ) : ViewModel() {
 
-    private val sessionInfoFlow = combine(
+    private val sessionTitleFlow = combine(
+        queueCoordinator.activeSession,
         queueCoordinator.sessionHistory,
-        queueCoordinator.currentSessionTitle,
+        queueCoordinator.currentSessionTitle
+    ) { active, history, title ->
+        SessionTitleTuple(active, history, title)
+    }
+
+    private val sessionInfoFlow = combine(
+        queueCoordinator.appMode,
+        sessionTitleFlow,
         connectionManager.connectionState,
         deviceNameManager.deviceName
-    ) { history, title, connState, myName ->
+    ) { mode, sessTuple, connState, myName ->
         val isGuestDevice = connState is ConnectionState.ConnectedGuest
-        SessionInfoTuple(history, title, isGuestDevice, myName)
+        SessionInfoTuple(mode, sessTuple, isGuestDevice, myName)
     }
 
     val uiState: StateFlow<QueueUiState> = combine(
@@ -58,14 +75,20 @@ class QueueViewModel @Inject constructor(
         sessionInfoFlow
     ) { queue, chat, sessInfo ->
         QueueUiState(
+            appMode = sessInfo.appMode,
+            activeSession = sessInfo.sessionTitleTuple.activeSession,
             queueItems = queue,
             chatMessages = chat,
-            sessionHistory = sessInfo.history,
-            currentSessionTitle = sessInfo.title,
+            sessionHistory = sessInfo.sessionTitleTuple.history,
+            currentSessionTitle = sessInfo.sessionTitleTuple.title,
             isGuest = sessInfo.isGuest,
             myDeviceName = sessInfo.myName
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, QueueUiState())
+
+    fun setAppMode(mode: AppMode) {
+        queueCoordinator.setAppMode(mode)
+    }
 
     fun upvoteItem(item: QueueItem) {
         queueCoordinator.voteQueueItem(item.id, isUpvote = true)
@@ -107,7 +130,15 @@ class QueueViewModel @Inject constructor(
         queueCoordinator.sendChatMessage(text, name)
     }
 
+    fun createHostSession(sessionTitle: String) {
+        queueCoordinator.createHostSession(sessionTitle)
+    }
+
     fun renameSession(newTitle: String) {
         queueCoordinator.renameSession(newTitle)
+    }
+
+    fun leaveOrEndSession() {
+        queueCoordinator.leaveOrEndSession()
     }
 }

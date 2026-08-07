@@ -22,6 +22,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,8 +34,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.syncplay.app.app.theme.SyncPlayTheme
+import com.syncplay.app.core.logging.DebugLogManager
 import com.syncplay.app.core.media.AcousticCalibrator
 import com.syncplay.app.core.media.BtLatencyManager
+import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.feature.library.LibraryScreen
 import com.syncplay.app.feature.library.LibraryViewModel
 import com.syncplay.app.feature.nowplaying.NowPlayingScreen
@@ -43,7 +46,6 @@ import com.syncplay.app.feature.pairing.PairingScreen
 import com.syncplay.app.feature.pairing.PairingViewModel
 import com.syncplay.app.feature.queue.QueueScreen
 import com.syncplay.app.feature.queue.QueueViewModel
-import com.syncplay.app.core.logging.DebugLogManager
 import com.syncplay.app.feature.settings.SettingsScreen
 import com.syncplay.app.service.PlaybackForegroundService
 import dagger.hilt.android.AndroidEntryPoint
@@ -132,6 +134,9 @@ fun MainAppShell(
     debugLogManager: DebugLogManager
 ) {
     val navController = rememberNavController()
+    val queueViewModel: QueueViewModel = hiltViewModel()
+    val queueUiState by queueViewModel.uiState.collectAsState()
+
     val items = listOf(
         Screen.Library,
         Screen.NowPlaying,
@@ -141,6 +146,24 @@ fun MainAppShell(
     )
 
     Scaffold(
+        topBar = {
+            AppModeHeader(
+                currentMode = queueUiState.appMode,
+                activeSessionTitle = queueUiState.currentSessionTitle,
+                onModeSelected = { newMode ->
+                    queueViewModel.setAppMode(newMode)
+                    if (newMode == AppMode.P2P_GROUP && navController.currentDestination?.route != Screen.Pairing.route && queueUiState.currentSessionTitle == null) {
+                        navController.navigate(Screen.Pairing.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                }
+            )
+        },
         bottomBar = {
             NavigationBar(
                 containerColor = Color(0xFF0F172A),
@@ -155,8 +178,8 @@ fun MainAppShell(
                         label = { Text(screen.title) },
                         selected = currentRoute == screen.route,
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF6366F1),
-                            selectedTextColor = Color(0xFF6366F1),
+                            selectedIconColor = if (queueUiState.appMode == AppMode.P2P_GROUP) Color(0xFF6366F1) else Color(0xFF10B981),
+                            selectedTextColor = if (queueUiState.appMode == AppMode.P2P_GROUP) Color(0xFF6366F1) else Color(0xFF10B981),
                             indicatorColor = Color(0xFF1E293B),
                             unselectedIconColor = Color.Gray,
                             unselectedTextColor = Color.Gray
@@ -206,8 +229,7 @@ fun MainAppShell(
                 NowPlayingScreen(viewModel = viewModel)
             }
             composable(Screen.Queue.route) {
-                val viewModel: QueueViewModel = hiltViewModel()
-                QueueScreen(viewModel = viewModel)
+                QueueScreen(viewModel = queueViewModel)
             }
             composable(Screen.Pairing.route) {
                 val viewModel: PairingViewModel = hiltViewModel()

@@ -19,12 +19,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Smartphone
@@ -57,6 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.syncplay.app.core.session.AppMode
+import com.syncplay.app.feature.common.CreateSessionDialog
 import com.syncplay.app.sync.connection.ConnectedGuestClient
 import com.syncplay.app.sync.connection.ConnectionState
 import com.syncplay.app.sync.connection.LanPeerDevice
@@ -67,13 +71,27 @@ fun PairingScreen(viewModel: PairingViewModel) {
     val state by viewModel.uiState.collectAsState()
     val pendingRequest by viewModel.pendingPairingRequest.collectAsState()
 
+    var showCreateSessionModal by remember { mutableStateOf(false) }
+
     // Auto-start discovery & advertise device immediately upon opening screen
     LaunchedEffect(Unit) {
         viewModel.startDiscovery()
     }
 
+    if (showCreateSessionModal) {
+        CreateSessionDialog(
+            initialTitle = state.currentSessionTitle ?: "${state.myDeviceName}'s Party 🎉",
+            onDismiss = { showCreateSessionModal = false },
+            onConfirm = { title ->
+                viewModel.createHostSession(title)
+                showCreateSessionModal = false
+            }
+        )
+    }
+
     if (pendingRequest != null) {
         val req = pendingRequest!!
+        val sessText = if (req.sessionTitle.isNotBlank()) " for P2P Session '${req.sessionTitle}'" else ""
         AlertDialog(
             onDismissRequest = { viewModel.respondToPairingRequest(false) },
             title = {
@@ -81,7 +99,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
             },
             text = {
                 Text(
-                    text = "Device '${req.senderDeviceName}' wants to pair with your device for synchronized music playback.",
+                    text = "Device '${req.senderDeviceName}' wants to pair with your device$sessText for synchronized music playback.",
                     color = Color.LightGray
                 )
             },
@@ -128,7 +146,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 .padding(16.dp)
         ) {
             Text(
-                text = "Star Topology (3+) Sync",
+                text = "Sync P2P Group Broadcast",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -136,11 +154,22 @@ fun PairingScreen(viewModel: PairingViewModel) {
             )
 
             Text(
-                text = "Connect multiple guest devices (3+) simultaneously anchored to a central host clock.",
+                text = "Connect multiple guest devices simultaneously anchored to a host clock & active P2P session.",
                 fontSize = 13.sp,
                 color = Color.LightGray,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+
+            // Active Host Session Card
+            ActiveSessionCard(
+                currentSessionTitle = state.currentSessionTitle,
+                isHost = state.connectionState !is ConnectionState.ConnectedGuest,
+                onCreateSession = { showCreateSessionModal = true },
+                onRenameSession = { viewModel.renameSession(it) },
+                onEndSession = { viewModel.leaveOrEndSession() }
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Device Name Customization Card
             DeviceIdentificationCard(
@@ -249,7 +278,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp)
+                        .height(120.dp)
                         .background(Color(0xFF1E293B).copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -258,7 +287,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
                             imageVector = Icons.Default.WifiTethering,
                             contentDescription = null,
                             tint = Color(0xFF6366F1),
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(32.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -277,6 +306,161 @@ fun PairingScreen(viewModel: PairingViewModel) {
                     }
                     items(state.discoveredLanPeers) { lanPeer ->
                         LanPeerRowItem(lanPeer = lanPeer, onConnect = { viewModel.connectToLanPeer(lanPeer) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveSessionCard(
+    currentSessionTitle: String?,
+    isHost: Boolean,
+    onCreateSession: () -> Unit,
+    onRenameSession: (String) -> Unit,
+    onEndSession: () -> Unit
+) {
+    var isEditing by remember { mutableStateOf(false) }
+    var textInput by remember(currentSessionTitle) { mutableStateOf(currentSessionTitle ?: "") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (currentSessionTitle != null) Color(0xFF6366F1).copy(alpha = 0.2f) else Color(0xFF1E293B)
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (currentSessionTitle != null) Color(0xFF6366F1).copy(alpha = 0.3f) else Color(0xFF334155)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = if (currentSessionTitle != null) Color(0xFF818CF8) else Color.Gray,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column {
+                        Text(
+                            text = if (isHost) "P2P Session Title (Host)" else "Connected P2P Session",
+                            fontSize = 11.sp,
+                            color = Color.Gray
+                        )
+                        Text(
+                            text = currentSessionTitle ?: "No Active P2P Session",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (isHost && currentSessionTitle != null) {
+                    IconButton(onClick = { isEditing = !isEditing }) {
+                        Icon(
+                            imageVector = if (isEditing) Icons.Default.Check else Icons.Default.Edit,
+                            contentDescription = "Rename Session",
+                            tint = Color(0xFF818CF8)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = isEditing && isHost) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = textInput,
+                        onValueChange = { textInput = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Enter session title...") },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF6366F1),
+                            unfocusedBorderColor = Color(0xFF334155),
+                            focusedContainerColor = Color(0xFF0F172A),
+                            unfocusedContainerColor = Color(0xFF0F172A),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    Button(
+                        onClick = {
+                            if (textInput.isNotBlank()) {
+                                onRenameSession(textInput)
+                                isEditing = false
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+                    ) {
+                        Text("Save", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (currentSessionTitle == null && isHost) {
+                Button(
+                    onClick = onCreateSession,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Create P2P Session", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else if (currentSessionTitle != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Music played in P2P mode is logged under this session.",
+                        fontSize = 11.sp,
+                        color = Color(0xFF10B981)
+                    )
+                    OutlinedButton(
+                        onClick = onEndSession,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
+                    ) {
+                        Text("End Session", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -392,16 +576,6 @@ fun DeviceIdentificationCard(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Visible as: '$myDeviceName'",
-                fontSize = 11.sp,
-                color = Color(0xFF10B981),
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -437,7 +611,7 @@ fun ConnectionStatusCard(
                         is ConnectionState.ConnectedGuest -> "Status: Connected as GUEST (${conn.hostName})"
                         is ConnectionState.Discovering -> "Status: Discovering P2P & LAN..."
                         is ConnectionState.Connecting -> "Status: ${conn.deviceName}"
-                        else -> if (state.starTopologyGuests.isNotEmpty()) "Status: Star Host (${state.starTopologyGuests.size} guests active)" else "Status: Single Device (Ready for P2P Sync)"
+                        else -> if (state.starTopologyGuests.isNotEmpty()) "Status: Star Host (${state.starTopologyGuests.size} guests active)" else "Status: P2P Broadcast Mode (Ready for Pairing)"
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,

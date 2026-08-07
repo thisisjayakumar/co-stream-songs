@@ -16,14 +16,16 @@ sealed class SyncMessage {
     @SerialName("connection_request")
     data class ConnectionRequest(
         val senderDeviceName: String,
-        val senderIp: String
+        val senderIp: String,
+        val sessionTitle: String = ""
     ) : SyncMessage()
 
     @Serializable
     @SerialName("connection_response")
     data class ConnectionResponse(
         val accepted: Boolean,
-        val responderDeviceName: String
+        val responderDeviceName: String,
+        val sessionTitle: String = ""
     ) : SyncMessage()
 
     @Serializable

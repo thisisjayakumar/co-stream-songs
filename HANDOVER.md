@@ -2,7 +2,7 @@
 
 > **Handover Document for Future Agent Sessions**  
 > **Repository:** `thisisjayakumar/co-stream-songs`  
-> **Version:** `v1.2.0`  
+> **Version:** `v1.3.0`  
 > **Last Updated:** 2026-08-07  
 
 ---
@@ -48,6 +48,10 @@
 
 6. **Stream Cache Management**:
    - Users can clear temporary audio stream cache anytime via the **Settings** tab.
+
+7. **App Mode Switch (`Local` <-> `Broadcast P2P Group`) & Session Creation**:
+   - Single device / local mode acts as a standalone local music player without creating any default P2P session.
+   - P2P Group mode enables network sync, session creation, pairing handshake with session title, host auto-designation, and session track logging.
 
 ---
 

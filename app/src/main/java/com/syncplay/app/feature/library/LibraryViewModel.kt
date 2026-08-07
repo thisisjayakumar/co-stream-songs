@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.syncplay.app.core.connection.DeviceNameManager
 import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.PlaybackManager
+import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.feature.queue.QueueCoordinator
 import com.syncplay.app.sync.connection.ConnectionManager
 import com.syncplay.app.sync.connection.ConnectionState
@@ -34,6 +35,13 @@ class LibraryViewModel @Inject constructor(
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
+    val appMode: StateFlow<AppMode> = queueCoordinator.appMode
+
+    private val _showSessionPrompt = MutableStateFlow(false)
+    val showSessionPrompt: StateFlow<Boolean> = _showSessionPrompt.asStateFlow()
+
+    private var pendingTrack: TrackEntity? = null
+
     val isGuest: Boolean
         get() = connectionManager.connectionState.value is ConnectionState.ConnectedGuest
 
@@ -55,6 +63,10 @@ class LibraryViewModel @Inject constructor(
         rescanLibrary()
     }
 
+    fun setAppMode(mode: AppMode) {
+        queueCoordinator.setAppMode(mode)
+    }
+
     fun rescanLibrary() {
         viewModelScope.launch {
             _isScanning.value = true
@@ -70,6 +82,13 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun handleTrackSelection(track: TrackEntity): Boolean {
+        if (appMode.value == AppMode.LOCAL) {
+            // Normal local music player mode: Play directly without session requirement
+            syncCoordinator.initiateSyncedPlay(track)
+            return true
+        }
+
+        // P2P Group Mode: Playback requires active P2P session
         if (isGuest) {
             val name = deviceNameManager.getDeviceName()
             val added = queueCoordinator.addTrackToQueue(track, name)
@@ -80,10 +99,34 @@ class LibraryViewModel @Inject constructor(
             Timber.i("Guest requested track '${track.title}' to queue")
             return true
         } else {
+            // Host device in P2P mode
+            if (queueCoordinator.activeSession.value == null) {
+                // Prompt host to create session before playing in P2P mode
+                pendingTrack = track
+                _showSessionPrompt.value = true
+                Timber.i("P2P session required to play track '${track.title}'. Prompting session title creation...")
+                return false
+            }
             syncCoordinator.initiateSyncedPlay(track)
             queueCoordinator.recordTrackPlayedInSession(track.title, track.artist)
             return true
         }
+    }
+
+    fun createSessionAndPlay(sessionTitle: String) {
+        queueCoordinator.createHostSession(sessionTitle)
+        val track = pendingTrack
+        if (track != null) {
+            syncCoordinator.initiateSyncedPlay(track)
+            queueCoordinator.recordTrackPlayedInSession(track.title, track.artist)
+            pendingTrack = null
+        }
+        _showSessionPrompt.value = false
+    }
+
+    fun dismissSessionPrompt() {
+        _showSessionPrompt.value = false
+        pendingTrack = null
     }
 
     fun updateSearchQuery(query: String) {

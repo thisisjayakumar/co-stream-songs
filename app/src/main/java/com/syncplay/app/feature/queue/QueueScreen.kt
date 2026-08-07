@@ -74,7 +74,7 @@ fun QueueScreen(viewModel: QueueViewModel) {
 
     var chatInputText by remember { mutableStateOf("") }
     var isEditingSessionName by remember { mutableStateOf(false) }
-    var sessionTitleInput by remember(uiState.currentSessionTitle) { mutableStateOf(uiState.currentSessionTitle) }
+    var sessionTitleInput by remember(uiState.currentSessionTitle) { mutableStateOf(uiState.currentSessionTitle ?: "") }
     var showHistoryCalendar by remember { mutableStateOf(false) }
 
     val chatListState = rememberLazyListState()
@@ -127,7 +127,7 @@ fun QueueScreen(viewModel: QueueViewModel) {
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = uiState.currentSessionTitle,
+                                text = uiState.currentSessionTitle ?: "No Active P2P Session",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,

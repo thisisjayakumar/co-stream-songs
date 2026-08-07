@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncplay.app.core.database.TrackEntity
+import com.syncplay.app.feature.common.CreateSessionDialog
 
 @Composable
 fun LibraryScreen(
@@ -56,7 +56,19 @@ fun LibraryScreen(
     val context = LocalContext.current
     val tracks by viewModel.uiState.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
+    val showSessionPrompt by viewModel.showSessionPrompt.collectAsState()
     var searchInput by remember { mutableStateOf("") }
+
+    if (showSessionPrompt) {
+        CreateSessionDialog(
+            initialTitle = "My P2P Party 🎉",
+            onDismiss = { viewModel.dismissSessionPrompt() },
+            onConfirm = { title ->
+                viewModel.createSessionAndPlay(title)
+                onTrackSelected()
+            }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -163,7 +175,9 @@ fun LibraryScreen(
                             onClick = {
                                 val ok = viewModel.handleTrackSelection(track)
                                 if (!ok) {
-                                    Toast.makeText(context, "You already have a song request pending in the queue! Wait for your turn.", Toast.LENGTH_SHORT).show()
+                                    if (viewModel.isGuest) {
+                                        Toast.makeText(context, "You already have a song request pending in the queue! Wait for your turn.", Toast.LENGTH_SHORT).show()
+                                    }
                                 } else {
                                     if (viewModel.isGuest) {
                                         Toast.makeText(context, "Song request sent to Host's queue!", Toast.LENGTH_SHORT).show()
