@@ -151,7 +151,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             // Animated Vinyl Album Art
             Box(
                 modifier = Modifier
-                    .size(200.dp)
+                    .size(190.dp)
                     .clip(CircleShape)
                     .rotate(if (state.isPlaying) rotationAngle else 0f)
                     .background(
@@ -168,7 +168,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .size(76.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF0F172A)),
                     contentAlignment = Alignment.Center
@@ -177,7 +177,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
                         tint = Color(0xFF6366F1),
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                 }
             }
@@ -186,7 +186,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             AudioSpectrumBars(
                 isPlaying = state.isPlaying,
                 positionMs = state.positionMs,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
                 barCount = 32
             )
 
@@ -199,7 +199,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     val lyricText = if (activeLyricIndex in lyrics.indices) {
@@ -210,7 +210,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
 
                     Text(
                         text = lyricText,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFA855F7),
                         textAlign = TextAlign.Center
@@ -218,11 +218,11 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 }
             }
 
-            // Track Details
+            // Track Details & Developer Branding
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = currentTrack?.title ?: "No Track Selected",
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     textAlign = TextAlign.Center
@@ -230,8 +230,17 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = currentTrack?.let { "${it.artist} • ${it.album}" } ?: "Choose a song from library",
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                     color = Color.LightGray,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Crafted by Jayakumar • Nomopix Designs",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF818CF8),
+                    letterSpacing = 0.5.sp,
                     textAlign = TextAlign.Center
                 )
             }
@@ -270,7 +279,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -281,7 +290,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 IconButton(
                     onClick = { viewModel.togglePlayPause() },
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(64.dp)
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7))
@@ -293,7 +302,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                         imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Play/Pause",
                         tint = Color.White,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
 
