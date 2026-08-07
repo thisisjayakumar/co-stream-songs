@@ -6,6 +6,7 @@ import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
+import com.syncplay.app.core.connection.DeviceNameManager
 import com.syncplay.app.sync.protocol.ProtocolSerializer
 import com.syncplay.app.sync.protocol.SyncMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -33,7 +34,8 @@ import javax.inject.Singleton
 @Singleton
 class ConnectionManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val serializer: ProtocolSerializer
+    private val serializer: ProtocolSerializer,
+    private val deviceNameManager: DeviceNameManager
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -62,21 +64,49 @@ class ConnectionManager @Inject constructor(
                 Timber.w("Wi-Fi Direct channel disconnected")
             }
         }
+        ensureLanHostServerRunning()
     }
 
     @SuppressLint("MissingPermission")
     fun startPeerDiscovery() {
         _connectionState.value = ConnectionState.Discovering
+        ensureLanHostServerRunning()
+
         wifiP2pManager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
                 Timber.i("Wi-Fi Direct discovery initiated")
             }
 
             override fun onFailure(reasonCode: Int) {
-                Timber.e("Wi-Fi Direct discovery failed: $reasonCode")
-                _connectionState.value = ConnectionState.Error("Discovery failed: Code $reasonCode")
+                if (reasonCode == 2) {
+                    Timber.i("Wi-Fi Direct radio busy (Code 2). Seamlessly operating in mDNS Local LAN Discovery mode.")
+                } else {
+                    Timber.e("Wi-Fi Direct discovery failed: $reasonCode")
+                    _connectionState.value = ConnectionState.Error("Discovery failed: Code $reasonCode")
+                }
             }
         })
+    }
+
+    fun ensureLanHostServerRunning() {
+        if (serverSocket != null && !serverSocket!!.isClosed) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                serverSocket?.close()
+                serverSocket = ServerSocket(PORT)
+                Timber.i("LAN ServerSocket listening on port $PORT for incoming connections")
+                while (serverSocket != null && !serverSocket!!.isClosed) {
+                    val socket = serverSocket!!.accept()
+                    val clientIp = socket.inetAddress.hostAddress ?: "Unknown"
+                    Timber.i("Accepted incoming LAN socket connection from $clientIp")
+                    if (activeSocket == null) {
+                        setupActiveSocket(socket, isHost = true)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.d("LAN ServerSocket stopped: ${e.message}")
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -114,28 +144,13 @@ class ConnectionManager @Inject constructor(
         if (info.groupFormed) {
             if (info.isGroupOwner) {
                 Timber.i("Device is Group Owner (Host). Starting ServerSocket on port $PORT")
-                startHostServer()
+                ensureLanHostServerRunning()
             } else {
                 Timber.i("Device is Guest. Connecting to Host at ${info.groupOwnerAddress.hostAddress}")
                 connectGuestSocket(info.groupOwnerAddress)
             }
         } else {
             disconnect()
-        }
-    }
-
-    private fun startHostServer() {
-        scope.launch {
-            try {
-                serverSocket?.close()
-                serverSocket = ServerSocket(PORT)
-                _connectionState.value = ConnectionState.Connecting("Waiting for guest...")
-                val socket = serverSocket!!.accept()
-                setupActiveSocket(socket, isHost = true)
-            } catch (e: Exception) {
-                Timber.e(e, "Error in Host ServerSocket")
-                _connectionState.value = ConnectionState.Error("Host server error: ${e.message}")
-            }
         }
     }
 
@@ -178,6 +193,10 @@ class ConnectionManager @Inject constructor(
             ConnectionState.ConnectedGuest(remoteIp, displayName)
         }
 
+        // Send initial Handshake with our local device name
+        val myName = deviceNameManager.getDeviceName()
+        sendMessage(SyncMessage.Handshake(myName))
+
         // Read loop
         withContext(Dispatchers.IO) {
             try {
@@ -186,7 +205,17 @@ class ConnectionManager @Inject constructor(
                 while (reader.readLine().also { line = it } != null) {
                     line?.let { rawJson ->
                         val msg = serializer.decode(rawJson)
-                        msg?.let { _incomingMessages.emit(it) }
+                        if (msg is SyncMessage.Handshake) {
+                            // Update remote display name from handshake
+                            Timber.i("Received Handshake from remote peer: '${msg.deviceName}'")
+                            _connectionState.value = if (isHost) {
+                                ConnectionState.ConnectedHost(remoteIp, msg.deviceName)
+                            } else {
+                                ConnectionState.ConnectedGuest(remoteIp, msg.deviceName)
+                            }
+                        } else if (msg != null) {
+                            _incomingMessages.emit(msg)
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -212,14 +241,12 @@ class ConnectionManager @Inject constructor(
         try {
             socketWriter?.close()
             activeSocket?.close()
-            serverSocket?.close()
         } catch (e: Exception) {
             Timber.e(e, "Error during disconnect")
         }
         activeSocket = null
         socketWriter = null
-        serverSocket = null
         _connectionState.value = ConnectionState.Idle
-        Timber.i("Disconnected and reset connection state")
+        Timber.i("Disconnected active session (ServerSocket remains listening)")
     }
 }

@@ -7,6 +7,12 @@ import kotlinx.serialization.Serializable
 sealed class SyncMessage {
 
     @Serializable
+    @SerialName("handshake")
+    data class Handshake(
+        val deviceName: String
+    ) : SyncMessage()
+
+    @Serializable
     @SerialName("sync_ping")
     data class SyncPing(
         val t1LocalNano: Long

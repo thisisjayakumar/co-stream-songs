@@ -91,7 +91,12 @@ class StarTopologyManager @Inject constructor(
             while (reader.readLine().also { line = it } != null) {
                 line?.let { rawJson ->
                     val msg = serializer.decode(rawJson)
-                    msg?.let { onIncomingMessage(client.id, it) }
+                    if (msg is SyncMessage.Handshake) {
+                        connectedClients[client.id] = client.copy(deviceName = msg.deviceName)
+                        updateGuestsList()
+                    } else if (msg != null) {
+                        onIncomingMessage(client.id, msg)
+                    }
                 }
             }
         } catch (e: Exception) {
