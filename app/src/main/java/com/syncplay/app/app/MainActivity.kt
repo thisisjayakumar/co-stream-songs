@@ -10,9 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.Icon
@@ -52,7 +52,7 @@ import javax.inject.Inject
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Library : Screen("library", "Library", Icons.Default.LibraryMusic)
     object NowPlaying : Screen("now_playing", "Playing", Icons.Default.GraphicEq)
-    object Queue : Screen("queue", "Queue", Icons.Default.QueueMusic)
+    object Queue : Screen("queue", "Queue", Icons.AutoMirrored.Filled.QueueMusic)
     object Pairing : Screen("pairing", "Sync P2P", Icons.Default.WifiTethering)
     object Calibration : Screen("calibration", "Calibrate", Icons.Default.Tune)
 }

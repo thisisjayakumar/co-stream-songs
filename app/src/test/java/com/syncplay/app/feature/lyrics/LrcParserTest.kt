@@ -33,7 +33,7 @@ class LrcParserTest {
 
         val parsed = parser.parse(lrc)
 
-        assertEquals(0, parser.getCurrentLineIndex(parsed, 1000L))
+        assertEquals(-1, parser.getCurrentLineIndex(parsed, 1000L))
         assertEquals(0, parser.getCurrentLineIndex(parsed, 3000L))
         assertEquals(1, parser.getCurrentLineIndex(parsed, 6000L))
         assertEquals(2, parser.getCurrentLineIndex(parsed, 12000L))

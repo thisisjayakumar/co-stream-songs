@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -40,7 +40,7 @@ import com.syncplay.app.core.database.QueueItem
 
 @Composable
 fun QueueScreen(viewModel: QueueViewModel) {
-    val queueItems by viewModel.queueState.collectAsState()
+    val itemsState by viewModel.queueState.collectAsState()
 
     Box(
         modifier = Modifier
@@ -61,7 +61,7 @@ fun QueueScreen(viewModel: QueueViewModel) {
                 .padding(16.dp)
         ) {
             Text(
-                text = "Shared Queue & Voting",
+                text = "Collaborative Shared Queue",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -69,30 +69,30 @@ fun QueueScreen(viewModel: QueueViewModel) {
             )
 
             Text(
-                text = "Paired devices can vote on upcoming tracks. Songs are auto-ordered by highest votes.",
+                text = "Upvote & downvote upcoming songs across all connected devices in real time.",
                 fontSize = 13.sp,
                 color = Color.LightGray,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
 
-            if (queueItems.isEmpty()) {
+            if (itemsState.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .height(180.dp)
                         .background(Color(0xFF1E293B).copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = Icons.Default.QueueMusic,
+                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                             contentDescription = null,
                             tint = Color.Gray,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Shared queue is empty. Select songs from Library to queue!",
+                            text = "Shared queue is empty. Add songs from Library!",
                             color = Color.Gray,
                             fontSize = 14.sp
                         )
@@ -102,10 +102,9 @@ fun QueueScreen(viewModel: QueueViewModel) {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(queueItems) { index, item ->
+                    items(itemsState) { item ->
                         QueueItemRow(
                             item = item,
-                            rank = index + 1,
                             onUpvote = { viewModel.upvoteItem(item) },
                             onDownvote = { viewModel.downvoteItem(item) }
                         )
@@ -119,7 +118,6 @@ fun QueueScreen(viewModel: QueueViewModel) {
 @Composable
 fun QueueItemRow(
     item: QueueItem,
-    rank: Int,
     onUpvote: () -> Unit,
     onDownvote: () -> Unit
 ) {
@@ -131,59 +129,65 @@ fun QueueItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(if (rank == 1) Color(0xFF10B981) else Color(0xFF6366F1)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "#$rank",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column {
-                    Text(
-                        text = item.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "${item.artist} • Added by ${item.addedByDevice}",
-                        fontSize = 12.sp,
-                        color = Color.LightGray
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF334155)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
             }
 
-            // Voting buttons & score
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+                Text(
+                    text = "${item.artist} • Added by ${item.addedByDevice}",
+                    fontSize = 12.sp,
+                    color = Color.LightGray
+                )
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDownvote, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.ArrowDownward, contentDescription = "Downvote", tint = Color.Gray)
+                IconButton(onClick = onUpvote) {
+                    Icon(
+                        imageVector = Icons.Default.ThumbUp,
+                        contentDescription = "Upvote",
+                        tint = Color(0xFF10B981),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Text(
                     text = "${item.voteCount}",
-                    color = Color.White,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
-                IconButton(onClick = onUpvote, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.ArrowUpward, contentDescription = "Upvote", tint = Color(0xFF10B981))
+                IconButton(onClick = onDownvote) {
+                    Icon(
+                        imageVector = Icons.Default.ThumbDown,
+                        contentDescription = "Downvote",
+                        tint = Color(0xFFEF4444),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }

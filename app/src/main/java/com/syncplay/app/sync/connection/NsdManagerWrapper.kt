@@ -19,6 +19,7 @@ data class LanPeerDevice(
 )
 
 @Singleton
+@Suppress("DEPRECATION")
 class NsdManagerWrapper @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
