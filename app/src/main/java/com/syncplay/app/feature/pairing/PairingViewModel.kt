@@ -12,6 +12,7 @@ import com.syncplay.app.sync.connection.LanPeerDevice
 import com.syncplay.app.sync.connection.NsdManagerWrapper
 import com.syncplay.app.sync.connection.PeerDevice
 import com.syncplay.app.sync.connection.StarTopologyManager
+import com.syncplay.app.sync.protocol.SyncMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,8 @@ class PairingViewModel @Inject constructor(
     private val autoReconnectManager: AutoReconnectManager,
     private val deviceNameManager: DeviceNameManager
 ) : ViewModel() {
+
+    val pendingPairingRequest: StateFlow<SyncMessage.ConnectionRequest?> = connectionManager.pendingPairingRequest
 
     private val connectionMetricsFlow = combine(
         clockSyncManager.clockOffsetNano,
@@ -99,6 +102,10 @@ class PairingViewModel @Inject constructor(
 
     fun connectToLanPeer(lanPeer: LanPeerDevice) {
         connectionManager.connectToLanPeer(lanPeer)
+    }
+
+    fun respondToPairingRequest(accepted: Boolean) {
+        connectionManager.respondToPairingRequest(accepted)
     }
 
     fun disconnect() {

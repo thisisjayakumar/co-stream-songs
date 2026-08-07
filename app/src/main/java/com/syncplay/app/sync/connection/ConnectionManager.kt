@@ -49,12 +49,16 @@ class ConnectionManager @Inject constructor(
     private val _discoveredPeers = MutableStateFlow<List<PeerDevice>>(emptyList())
     val discoveredPeers: StateFlow<List<PeerDevice>> = _discoveredPeers.asStateFlow()
 
+    private val _pendingPairingRequest = MutableStateFlow<SyncMessage.ConnectionRequest?>(null)
+    val pendingPairingRequest: StateFlow<SyncMessage.ConnectionRequest?> = _pendingPairingRequest.asStateFlow()
+
     private val _incomingMessages = MutableSharedFlow<SyncMessage>(extraBufferCapacity = 64)
     val incomingMessages: SharedFlow<SyncMessage> = _incomingMessages.asSharedFlow()
 
     private var activeSocket: Socket? = null
     private var socketWriter: PrintWriter? = null
     private var serverSocket: ServerSocket? = null
+    private var pendingRequestSocket: Socket? = null
 
     private val PORT = 8888
 
@@ -69,7 +73,9 @@ class ConnectionManager @Inject constructor(
 
     @SuppressLint("MissingPermission")
     fun startPeerDiscovery() {
-        _connectionState.value = ConnectionState.Discovering
+        if (_connectionState.value !is ConnectionState.ConnectedHost && _connectionState.value !is ConnectionState.ConnectedGuest) {
+            _connectionState.value = ConnectionState.Discovering
+        }
         ensureLanHostServerRunning()
 
         wifiP2pManager?.discoverPeers(channel, object : WifiP2pManager.ActionListener {
@@ -82,7 +88,9 @@ class ConnectionManager @Inject constructor(
                     Timber.i("Wi-Fi Direct radio busy (Code 2). Seamlessly operating in mDNS Local LAN Discovery mode.")
                 } else {
                     Timber.e("Wi-Fi Direct discovery failed: $reasonCode")
-                    _connectionState.value = ConnectionState.Error("Discovery failed: Code $reasonCode")
+                    if (_connectionState.value !is ConnectionState.ConnectedHost && _connectionState.value !is ConnectionState.ConnectedGuest) {
+                        _connectionState.value = ConnectionState.Error("Discovery failed: Code $reasonCode")
+                    }
                 }
             }
         })
@@ -167,7 +175,7 @@ class ConnectionManager @Inject constructor(
     }
 
     fun connectToLanPeer(lanPeer: LanPeerDevice) {
-        _connectionState.value = ConnectionState.Connecting(lanPeer.serviceName)
+        _connectionState.value = ConnectionState.Connecting("Waiting for ${lanPeer.serviceName} to accept...")
         scope.launch {
             try {
                 val targetPort = if (lanPeer.port > 0) lanPeer.port else PORT
@@ -181,21 +189,41 @@ class ConnectionManager @Inject constructor(
         }
     }
 
+    fun respondToPairingRequest(accepted: Boolean) {
+        val request = _pendingPairingRequest.value
+        val socket = activeSocket
+        scope.launch(Dispatchers.IO) {
+            val myName = deviceNameManager.getDeviceName()
+            if (accepted && request != null && socket != null) {
+                sendMessage(SyncMessage.ConnectionResponse(accepted = true, responderDeviceName = myName))
+                _connectionState.value = ConnectionState.ConnectedHost(request.senderIp, request.senderDeviceName)
+                Timber.i("Pairing request accepted. Session established with '${request.senderDeviceName}'")
+            } else {
+                if (socket != null) {
+                    try {
+                        val writer = PrintWriter(socket.getOutputStream(), true)
+                        val json = serializer.encode(SyncMessage.ConnectionResponse(accepted = false, responderDeviceName = myName))
+                        writer.println(json)
+                    } catch (e: Exception) {}
+                }
+                disconnect()
+                Timber.i("Pairing request declined.")
+            }
+            _pendingPairingRequest.value = null
+        }
+    }
+
     private suspend fun setupActiveSocket(socket: Socket, isHost: Boolean, remoteName: String? = null) {
         activeSocket = socket
         socketWriter = PrintWriter(socket.getOutputStream(), true)
 
         val remoteIp = socket.inetAddress.hostAddress ?: "Unknown"
-        val displayName = remoteName ?: if (isHost) "Guest Device" else "Host Device"
-        _connectionState.value = if (isHost) {
-            ConnectionState.ConnectedHost(remoteIp, displayName)
-        } else {
-            ConnectionState.ConnectedGuest(remoteIp, displayName)
-        }
-
-        // Send initial Handshake with our local device name
         val myName = deviceNameManager.getDeviceName()
-        sendMessage(SyncMessage.Handshake(myName))
+
+        if (!isHost) {
+            // Guest sends ConnectionRequest to Host
+            sendMessage(SyncMessage.ConnectionRequest(senderDeviceName = myName, senderIp = socket.localAddress.hostAddress ?: "127.0.0.1"))
+        }
 
         // Read loop
         withContext(Dispatchers.IO) {
@@ -205,16 +233,33 @@ class ConnectionManager @Inject constructor(
                 while (reader.readLine().also { line = it } != null) {
                     line?.let { rawJson ->
                         val msg = serializer.decode(rawJson)
-                        if (msg is SyncMessage.Handshake) {
-                            // Update remote display name from handshake
-                            Timber.i("Received Handshake from remote peer: '${msg.deviceName}'")
-                            _connectionState.value = if (isHost) {
-                                ConnectionState.ConnectedHost(remoteIp, msg.deviceName)
-                            } else {
-                                ConnectionState.ConnectedGuest(remoteIp, msg.deviceName)
+                        when (msg) {
+                            is SyncMessage.ConnectionRequest -> {
+                                if (isHost) {
+                                    Timber.i("Host received pairing request from '${msg.senderDeviceName}' (${msg.senderIp})")
+                                    _pendingPairingRequest.value = msg
+                                }
                             }
-                        } else if (msg != null) {
-                            _incomingMessages.emit(msg)
+                            is SyncMessage.ConnectionResponse -> {
+                                if (!isHost) {
+                                    if (msg.accepted) {
+                                        Timber.i("Guest received pairing ACCEPTED from '${msg.responderDeviceName}'")
+                                        _connectionState.value = ConnectionState.ConnectedGuest(remoteIp, msg.responderDeviceName)
+                                    } else {
+                                        Timber.w("Guest received pairing DECLINED from '${msg.responderDeviceName}'")
+                                        _connectionState.value = ConnectionState.Error("Pairing declined by ${msg.responderDeviceName}")
+                                        disconnect()
+                                    }
+                                }
+                            }
+                            is SyncMessage.Handshake -> {
+                                Timber.i("Received Handshake from remote peer: '${msg.deviceName}'")
+                            }
+                            else -> {
+                                if (msg != null) {
+                                    _incomingMessages.emit(msg)
+                                }
+                            }
                         }
                     }
                 }
@@ -246,6 +291,7 @@ class ConnectionManager @Inject constructor(
         }
         activeSocket = null
         socketWriter = null
+        _pendingPairingRequest.value = null
         _connectionState.value = ConnectionState.Idle
         Timber.i("Disconnected active session (ServerSocket remains listening)")
     }

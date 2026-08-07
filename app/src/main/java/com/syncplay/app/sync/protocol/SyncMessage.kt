@@ -13,6 +13,20 @@ sealed class SyncMessage {
     ) : SyncMessage()
 
     @Serializable
+    @SerialName("connection_request")
+    data class ConnectionRequest(
+        val senderDeviceName: String,
+        val senderIp: String
+    ) : SyncMessage()
+
+    @Serializable
+    @SerialName("connection_response")
+    data class ConnectionResponse(
+        val accepted: Boolean,
+        val responderDeviceName: String
+    ) : SyncMessage()
+
+    @Serializable
     @SerialName("sync_ping")
     data class SyncPing(
         val t1LocalNano: Long

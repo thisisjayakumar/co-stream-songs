@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -61,10 +62,46 @@ import com.syncplay.app.sync.connection.PeerDevice
 @Composable
 fun PairingScreen(viewModel: PairingViewModel) {
     val state by viewModel.uiState.collectAsState()
+    val pendingRequest by viewModel.pendingPairingRequest.collectAsState()
 
     // Auto-start discovery & advertise device immediately upon opening screen
     LaunchedEffect(Unit) {
         viewModel.startDiscovery()
+    }
+
+    if (pendingRequest != null) {
+        val req = pendingRequest!!
+        AlertDialog(
+            onDismissRequest = { viewModel.respondToPairingRequest(false) },
+            title = {
+                Text(text = "Incoming Pair Request", fontWeight = FontWeight.Bold, color = Color.White)
+            },
+            text = {
+                Text(
+                    text = "Device '${req.senderDeviceName}' wants to pair with your device for synchronized music playback.",
+                    color = Color.LightGray
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.respondToPairingRequest(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                ) {
+                    Text("Accept")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { viewModel.respondToPairingRequest(false) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
+                ) {
+                    Text("Decline")
+                }
+            },
+            containerColor = Color(0xFF1E293B),
+            titleContentColor = Color.White,
+            textContentColor = Color.LightGray
+        )
     }
 
     Box(
@@ -341,13 +378,12 @@ fun ConnectionStatusCard(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = when {
-                        state.starTopologyGuests.isNotEmpty() -> "Status: Star Host (${state.starTopologyGuests.size} guests active)"
-                        state.connectionState is ConnectionState.ConnectedHost -> "Status: Connected as HOST"
-                        state.connectionState is ConnectionState.ConnectedGuest -> "Status: Connected as GUEST"
-                        state.connectionState is ConnectionState.Discovering -> "Status: Discovering P2P & LAN..."
-                        state.connectionState is ConnectionState.Connecting -> "Status: Connecting..."
-                        else -> "Status: Single Device (Ready for P2P Sync)"
+                    text = when (val conn = state.connectionState) {
+                        is ConnectionState.ConnectedHost -> "Status: Connected as HOST (${conn.clientName})"
+                        is ConnectionState.ConnectedGuest -> "Status: Connected as GUEST (${conn.hostName})"
+                        is ConnectionState.Discovering -> "Status: Discovering P2P & LAN..."
+                        is ConnectionState.Connecting -> "Status: ${conn.deviceName}"
+                        else -> if (state.starTopologyGuests.isNotEmpty()) "Status: Star Host (${state.starTopologyGuests.size} guests active)" else "Status: Single Device (Ready for P2P Sync)"
                     },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -381,7 +417,7 @@ fun ConnectionStatusCard(
                     ) {
                         Icon(Icons.Default.LinkOff, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Disconnect All Sessions")
+                        Text("Disconnect Session")
                     }
                 }
             }
