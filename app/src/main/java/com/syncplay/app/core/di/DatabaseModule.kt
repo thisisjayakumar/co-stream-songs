@@ -3,7 +3,9 @@ package com.syncplay.app.core.di
 import android.content.Context
 import androidx.room.Room
 import com.syncplay.app.core.database.AppDatabase
+import com.syncplay.app.core.database.ChatMessageDao
 import com.syncplay.app.core.database.DeviceDao
+import com.syncplay.app.core.database.SessionHistoryDao
 import com.syncplay.app.core.database.TrackDao
 import dagger.Module
 import dagger.Provides
@@ -31,4 +33,10 @@ object DatabaseModule {
 
     @Provides
     fun provideDeviceDao(database: AppDatabase): DeviceDao = database.deviceDao()
+
+    @Provides
+    fun provideChatMessageDao(database: AppDatabase): ChatMessageDao = database.chatMessageDao()
+
+    @Provides
+    fun provideSessionHistoryDao(database: AppDatabase): SessionHistoryDao = database.sessionHistoryDao()
 }

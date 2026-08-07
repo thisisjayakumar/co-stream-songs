@@ -1,5 +1,6 @@
 package com.syncplay.app.feature.nowplaying
 
+import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -20,12 +21,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -43,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -59,9 +65,11 @@ fun formatTime(ms: Long): String {
 
 @Composable
 fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val state = uiState.playbackState
     val currentTrack = state.currentTrack
+    val isGuest = uiState.isGuest
 
     val lrcParser = remember { LrcParser() }
     val lyrics = remember(currentTrack?.id) {
@@ -102,7 +110,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header / Sync Gauge
+            // Header / Sync Gauge & Lock Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -148,10 +156,32 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 }
             }
 
+            if (isGuest) {
+                Card(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFD97706).copy(alpha = 0.3f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Controlled by Host (${uiState.hostDeviceName.ifBlank { "Host" }})",
+                            color = Color(0xFFFBBF24),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             // Animated Vinyl Album Art
             Box(
                 modifier = Modifier
-                    .size(190.dp)
+                    .size(180.dp)
                     .clip(CircleShape)
                     .rotate(if (state.isPlaying) rotationAngle else 0f)
                     .background(
@@ -182,11 +212,11 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 }
             }
 
-            // 64-Band Audio Spectrum Visualizer
+            // 32-Band Audio Spectrum Visualizer
             AudioSpectrumBars(
                 isPlaying = state.isPlaying,
                 positionMs = state.positionMs,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(45.dp),
                 barCount = 32
             )
 
@@ -234,15 +264,22 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     color = Color.LightGray,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Crafted by Jayakumar • Nomopix Designs",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF818CF8),
-                    letterSpacing = 0.5.sp,
-                    textAlign = TextAlign.Center
-                )
+
+                if (isGuest && currentTrack != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            viewModel.requestSongFileTransfer()
+                            Toast.makeText(context, "Requested song transfer from Host!", Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save Song File", fontSize = 12.sp)
+                    }
+                }
             }
 
             // Playback Slider & Timers
@@ -251,10 +288,11 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 val clampedPosition = state.positionMs.coerceIn(0L, maxDuration)
                 Slider(
                     value = clampedPosition.toFloat(),
-                    onValueChange = { viewModel.seekTo(it.toLong()) },
+                    onValueChange = { if (!isGuest) viewModel.seekTo(it.toLong()) },
+                    enabled = !isGuest,
                     valueRange = 0f..maxDuration.toFloat(),
                     colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF6366F1),
+                        thumbColor = if (isGuest) Color.Gray else Color(0xFF6366F1),
                         activeTrackColor = Color(0xFF6366F1),
                         inactiveTrackColor = Color(0xFF334155)
                     )
@@ -277,7 +315,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 }
             }
 
-            // Play / Pause Controls
+            // Play / Pause Controls (Locked for Guest)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -285,18 +323,26 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { viewModel.playPreviousTrack() }) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous Track", tint = Color.White, modifier = Modifier.size(36.dp))
+                IconButton(
+                    onClick = { if (!isGuest) viewModel.playPreviousTrack() },
+                    enabled = !isGuest
+                ) {
+                    Icon(
+                        Icons.Default.SkipPrevious,
+                        contentDescription = "Previous Track",
+                        tint = if (isGuest) Color.DarkGray else Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
                 }
 
                 IconButton(
-                    onClick = { viewModel.togglePlayPause() },
+                    onClick = { if (!isGuest) viewModel.togglePlayPause() },
+                    enabled = !isGuest,
                     modifier = Modifier
                         .size(64.dp)
                         .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7))
-                            ),
+                            if (isGuest) Brush.linearGradient(listOf(Color.DarkGray, Color.Gray))
+                            else Brush.linearGradient(listOf(Color(0xFF6366F1), Color(0xFFA855F7))),
                             shape = CircleShape
                         )
                 ) {
@@ -308,8 +354,16 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     )
                 }
 
-                IconButton(onClick = { viewModel.playNextTrack() }) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next Track", tint = Color.White, modifier = Modifier.size(36.dp))
+                IconButton(
+                    onClick = { if (!isGuest) viewModel.playNextTrack() },
+                    enabled = !isGuest
+                ) {
+                    Icon(
+                        Icons.Default.SkipNext,
+                        contentDescription = "Next Track",
+                        tint = if (isGuest) Color.DarkGray else Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
                 }
             }
         }

@@ -104,6 +104,15 @@ class PairingViewModel @Inject constructor(
         connectionManager.connectToLanPeer(lanPeer)
     }
 
+    fun pairAllLanPeers() {
+        val currentLanPeers = uiState.value.discoveredLanPeers
+        if (currentLanPeers.isEmpty()) return
+        Timber.i("Pairing all ${currentLanPeers.size} discovered LAN peers simultaneously as Star Host")
+        currentLanPeers.forEach { lanPeer ->
+            connectionManager.connectToLanPeer(lanPeer)
+        }
+    }
+
     fun respondToPairingRequest(accepted: Boolean) {
         connectionManager.respondToPairingRequest(accepted)
     }

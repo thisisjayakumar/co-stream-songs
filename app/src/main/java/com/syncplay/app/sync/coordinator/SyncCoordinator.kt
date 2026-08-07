@@ -1,7 +1,9 @@
 package com.syncplay.app.sync.coordinator
 
+import android.net.Uri
 import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.BtLatencyManager
+import com.syncplay.app.core.media.LocalAudioStreamServer
 import com.syncplay.app.core.media.PlaybackManager
 import com.syncplay.app.feature.library.MusicLibraryRepository
 import com.syncplay.app.sync.clock.ClockSyncManager
@@ -31,7 +33,8 @@ class SyncCoordinator @Inject constructor(
     private val clockSyncManager: ClockSyncManager,
     private val playbackManager: PlaybackManager,
     private val btLatencyManager: BtLatencyManager,
-    private val repository: MusicLibraryRepository
+    private val repository: MusicLibraryRepository,
+    private val localAudioStreamServer: LocalAudioStreamServer
 ) {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -62,6 +65,7 @@ class SyncCoordinator @Inject constructor(
                     is ConnectionState.ConnectedHost -> {
                         startPingLoop()
                         startHeartbeatLoop()
+                        localAudioStreamServer.startServer()
                     }
                     is ConnectionState.ConnectedGuest -> {
                         startPingLoop()
@@ -71,6 +75,7 @@ class SyncCoordinator @Inject constructor(
                         stopPingLoop()
                         stopHeartbeatLoop()
                         clockSyncManager.reset()
+                        localAudioStreamServer.stopServer()
                     }
                 }
             }
@@ -142,6 +147,14 @@ class SyncCoordinator @Inject constructor(
             return
         }
 
+        // Host: Activate local HTTP Audio Stream Server for track
+        try {
+            val uri = Uri.parse(track.contentUri)
+            localAudioStreamServer.setServingTrack(track.id, uri)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to set serving track for HTTP streaming")
+        }
+
         // P2P Synced mode: 200ms lead time for fast network packet distribution
         val leadTimeNano = 200_000_000L
         val localStartClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
@@ -153,7 +166,8 @@ class SyncCoordinator @Inject constructor(
             album = track.album,
             durationMs = track.durationMs,
             hash = track.hash,
-            fileSizeBytes = track.fileSizeBytes
+            fileSizeBytes = track.fileSizeBytes,
+            streamUrl = "http://127.0.0.1:8890/stream?trackId=${track.id}"
         )
 
         val playMsg = SyncMessage.PlayAt(
@@ -289,22 +303,27 @@ class SyncCoordinator @Inject constructor(
                 ?: localTracks.firstOrNull { it.title.equals(msg.title, ignoreCase = true) }
                 ?: localTracks.firstOrNull { it.title.contains(msg.title, ignoreCase = true) || msg.title.contains(it.title, ignoreCase = true) }
 
-            val trackToPrepare = if (matchingLocal != null) {
+            val uriToUse = if (matchingLocal != null) {
                 Timber.i("Guest matched local audio file: '${matchingLocal.title}' (${matchingLocal.contentUri})")
-                matchingLocal
+                matchingLocal.contentUri
+            } else if (msg.streamUrl.isNotBlank()) {
+                Timber.i("Guest loading HTTP audio stream URL: ${msg.streamUrl}")
+                msg.streamUrl
             } else {
-                Timber.i("Guest track not found locally. Preparing remote track details with fallback stream.")
-                TrackEntity(
-                    id = msg.trackId,
-                    title = msg.title,
-                    artist = msg.artist,
-                    album = msg.album,
-                    durationMs = msg.durationMs,
-                    contentUri = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-                    hash = msg.hash,
-                    fileSizeBytes = msg.fileSizeBytes
-                )
+                Timber.i("Guest track fallback demo stream.")
+                "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
             }
+
+            val trackToPrepare = TrackEntity(
+                id = msg.trackId,
+                title = msg.title,
+                artist = msg.artist,
+                album = msg.album,
+                durationMs = msg.durationMs,
+                contentUri = uriToUse,
+                hash = msg.hash,
+                fileSizeBytes = msg.fileSizeBytes
+            )
 
             playbackManager.prepareTrack(trackToPrepare, playWhenReady = false)
         }

@@ -2,6 +2,7 @@ package com.syncplay.app.sync.coordinator
 
 import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.BtLatencyManager
+import com.syncplay.app.core.media.LocalAudioStreamServer
 import com.syncplay.app.core.media.PlaybackManager
 import com.syncplay.app.core.media.PlaybackState
 import com.syncplay.app.feature.library.MusicLibraryRepository
@@ -38,6 +39,7 @@ class SyncCoordinatorTest {
     private lateinit var mockPlaybackManager: PlaybackManager
     private lateinit var mockBtLatencyManager: BtLatencyManager
     private lateinit var mockRepository: MusicLibraryRepository
+    private lateinit var mockLocalAudioStreamServer: LocalAudioStreamServer
 
     private val sampleTrack = TrackEntity("1", "Test Song", "Artist", "Album", 180000L, "uri", "hash", 1000L)
 
@@ -51,6 +53,7 @@ class SyncCoordinatorTest {
         mockPlaybackManager = mock()
         mockBtLatencyManager = mock()
         mockRepository = mock()
+        mockLocalAudioStreamServer = mock()
 
         whenever(mockConnectionManager.connectionState).thenReturn(MutableStateFlow(ConnectionState.Idle))
         whenever(mockConnectionManager.incomingMessages).thenReturn(MutableSharedFlow())
@@ -76,7 +79,8 @@ class SyncCoordinatorTest {
             mockClockSyncManager,
             mockPlaybackManager,
             mockBtLatencyManager,
-            mockRepository
+            mockRepository,
+            mockLocalAudioStreamServer
         )
 
         coordinator.initiateSyncedPlay(sampleTrack, startPositionMs = 0L)
@@ -97,7 +101,8 @@ class SyncCoordinatorTest {
             mockClockSyncManager,
             mockPlaybackManager,
             mockBtLatencyManager,
-            mockRepository
+            mockRepository,
+            mockLocalAudioStreamServer
         )
 
         coordinator.initiateSyncedPlay(sampleTrack, startPositionMs = 45000L)

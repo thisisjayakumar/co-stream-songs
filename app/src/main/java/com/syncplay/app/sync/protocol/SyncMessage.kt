@@ -49,7 +49,8 @@ sealed class SyncMessage {
         val album: String,
         val durationMs: Long,
         val hash: String,
-        val fileSizeBytes: Long
+        val fileSizeBytes: Long,
+        val streamUrl: String = ""
     ) : SyncMessage()
 
     @Serializable
@@ -103,6 +104,41 @@ sealed class SyncMessage {
     @SerialName("sync_queue_state")
     data class SyncQueueState(
         val queueItemsJson: String
+    ) : SyncMessage()
+
+    @Serializable
+    @SerialName("group_chat_message")
+    data class GroupChatMessage(
+        val messageId: String,
+        val senderName: String,
+        val text: String,
+        val timestampMs: Long
+    ) : SyncMessage()
+
+    @Serializable
+    @SerialName("session_metadata_update")
+    data class SessionMetadataUpdate(
+        val sessionId: String,
+        val sessionTitle: String,
+        val hostName: String,
+        val startTimeMs: Long,
+        val isEnded: Boolean = false
+    ) : SyncMessage()
+
+    @Serializable
+    @SerialName("file_transfer_request")
+    data class FileTransferRequest(
+        val trackId: String,
+        val title: String,
+        val requesterDeviceName: String
+    ) : SyncMessage()
+
+    @Serializable
+    @SerialName("file_transfer_response")
+    data class FileTransferResponse(
+        val accepted: Boolean,
+        val trackId: String,
+        val downloadUrl: String = ""
     ) : SyncMessage()
 
     @Serializable

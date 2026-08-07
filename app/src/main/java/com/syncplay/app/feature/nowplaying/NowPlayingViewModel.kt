@@ -2,11 +2,13 @@ package com.syncplay.app.feature.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.syncplay.app.core.database.TrackEntity
 import com.syncplay.app.core.media.PlaybackManager
 import com.syncplay.app.core.media.PlaybackState
 import com.syncplay.app.feature.library.MusicLibraryRepository
+import com.syncplay.app.sync.connection.ConnectionManager
+import com.syncplay.app.sync.connection.ConnectionState
 import com.syncplay.app.sync.coordinator.SyncCoordinator
+import com.syncplay.app.sync.protocol.SyncMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,27 +21,42 @@ import javax.inject.Inject
 
 data class NowPlayingUiState(
     val playbackState: PlaybackState = PlaybackState(),
-    val driftMs: Long = 0L
+    val driftMs: Long = 0L,
+    val isGuest: Boolean = false,
+    val hostDeviceName: String = ""
 )
 
 @HiltViewModel
 class NowPlayingViewModel @Inject constructor(
     private val playbackManager: PlaybackManager,
     private val syncCoordinator: SyncCoordinator,
-    private val repository: MusicLibraryRepository
+    private val repository: MusicLibraryRepository,
+    private val connectionManager: ConnectionManager
 ) : ViewModel() {
 
     val uiState: StateFlow<NowPlayingUiState> = combine(
         playbackManager.playbackState,
-        syncCoordinator.currentDriftMs
-    ) { state, drift ->
+        syncCoordinator.currentDriftMs,
+        connectionManager.connectionState
+    ) { state, drift, connState ->
+        val isGuestDevice = connState is ConnectionState.ConnectedGuest
+        val hostName = when (connState) {
+            is ConnectionState.ConnectedGuest -> connState.hostName
+            else -> ""
+        }
         NowPlayingUiState(
             playbackState = state,
-            driftMs = drift
+            driftMs = drift,
+            isGuest = isGuestDevice,
+            hostDeviceName = hostName
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, NowPlayingUiState())
 
     fun togglePlayPause() {
+        if (uiState.value.isGuest) {
+            Timber.w("Guest attempted to toggle play/pause - action locked by Host.")
+            return
+        }
         val state = playbackManager.playbackState.value
         Timber.d("togglePlayPause() requested. isPlaying=${state.isPlaying}, track='${state.currentTrack?.title}'")
         if (state.isPlaying) {
@@ -56,11 +73,19 @@ class NowPlayingViewModel @Inject constructor(
     }
 
     fun seekTo(positionMs: Long) {
+        if (uiState.value.isGuest) {
+            Timber.w("Guest attempted to seek - action locked by Host.")
+            return
+        }
         Timber.d("seekTo() requested: ${positionMs}ms")
         syncCoordinator.initiateSyncedSeek(positionMs)
     }
 
     fun playNextTrack() {
+        if (uiState.value.isGuest) {
+            Timber.w("Guest attempted to skip next - action locked by Host.")
+            return
+        }
         viewModelScope.launch {
             val tracks = repository.tracks.firstOrNull() ?: emptyList()
             if (tracks.isEmpty()) return@launch
@@ -81,6 +106,10 @@ class NowPlayingViewModel @Inject constructor(
     }
 
     fun playPreviousTrack() {
+        if (uiState.value.isGuest) {
+            Timber.w("Guest attempted to skip previous - action locked by Host.")
+            return
+        }
         viewModelScope.launch {
             val currentPos = playbackManager.playbackState.value.positionMs
             if (currentPos > 3000L) {
@@ -105,5 +134,18 @@ class NowPlayingViewModel @Inject constructor(
             Timber.i("Skipping to PREVIOUS track: ${prevTrack.title}")
             syncCoordinator.initiateSyncedPlay(prevTrack, 0L)
         }
+    }
+
+    fun requestSongFileTransfer() {
+        val track = playbackManager.playbackState.value.currentTrack ?: return
+        val req = SyncMessage.FileTransferRequest(
+            trackId = track.id,
+            title = track.title,
+            requesterDeviceName = connectionManager.connectionState.value.let {
+                if (it is ConnectionState.ConnectedGuest) it.hostName else "Guest"
+            }
+        )
+        connectionManager.sendMessage(req)
+        Timber.i("Sent FileTransferRequest for '${track.title}'")
     }
 }

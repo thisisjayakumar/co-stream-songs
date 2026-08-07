@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncplay.app.core.logging.DebugLogManager
 import com.syncplay.app.core.media.AcousticCalibrator
+import com.syncplay.app.core.media.AudioStreamCacheManager
 import com.syncplay.app.core.media.BtLatencyManager
 import com.syncplay.app.core.media.CalibrationStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +91,9 @@ fun SettingsScreen(
     var logFileSize by remember { mutableStateOf(debugLogManager.getLogFileSizeFormatted()) }
     var showLogViewer by remember { mutableStateOf(false) }
     var logContentText by remember { mutableStateOf("") }
+
+    val cacheManager = remember { AudioStreamCacheManager(context) }
+    var cacheSizeBytes by remember { mutableStateOf(cacheManager.getCacheSizeBytes()) }
 
     val mainScrollState = rememberScrollState()
 
@@ -120,11 +125,71 @@ fun SettingsScreen(
             )
 
             Text(
-                text = "Configure debug file logging, view crash reports, and calibrate Bluetooth latency.",
+                text = "Configure debug file logging, view crash reports, manage stream audio cache, and calibrate Bluetooth latency.",
                 fontSize = 14.sp,
                 color = Color.LightGray,
                 modifier = Modifier.padding(bottom = 20.dp)
             )
+
+            // AUDIO STREAM CACHE MANAGEMENT CARD
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF10B981)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CleaningServices,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Temporary Stream Cache",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${String.format("%.2f", cacheSizeBytes / (1024.0 * 1024.0))} MB stored",
+                                    fontSize = 12.sp,
+                                    color = Color.LightGray
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val freed = cacheManager.clearCache()
+                                cacheSizeBytes = cacheManager.getCacheSizeBytes()
+                                Toast.makeText(context, "Stream cache cleared (${String.format("%.1f", freed / (1024.0 * 1024.0))} MB freed)", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                        ) {
+                            Text("Clear Cache")
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
 
             // DEBUG LOGGING & DIAGNOSTICS CARD
             Card(

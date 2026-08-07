@@ -1,5 +1,6 @@
 package com.syncplay.app.feature.library
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +53,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel,
     onTrackSelected: () -> Unit
 ) {
+    val context = LocalContext.current
     val tracks by viewModel.uiState.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     var searchInput by remember { mutableStateOf("") }
@@ -155,9 +159,18 @@ fun LibraryScreen(
                     items(tracks) { track ->
                         TrackRowItem(
                             track = track,
+                            isGuest = viewModel.isGuest,
                             onClick = {
-                                viewModel.playTrack(track)
-                                onTrackSelected()
+                                val ok = viewModel.handleTrackSelection(track)
+                                if (!ok) {
+                                    Toast.makeText(context, "You already have a song request pending in the queue! Wait for your turn.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    if (viewModel.isGuest) {
+                                        Toast.makeText(context, "Song request sent to Host's queue!", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onTrackSelected()
+                                    }
+                                }
                             }
                         )
                     }
@@ -170,6 +183,7 @@ fun LibraryScreen(
 @Composable
 fun TrackRowItem(
     track: TrackEntity,
+    isGuest: Boolean,
     onClick: () -> Unit
 ) {
     Card(
@@ -228,11 +242,11 @@ fun TrackRowItem(
                 onClick = onClick,
                 modifier = Modifier
                     .size(40.dp)
-                    .background(Color(0xFF6366F1), shape = RoundedCornerShape(12.dp))
+                    .background(if (isGuest) Color(0xFF10B981) else Color(0xFF6366F1), shape = RoundedCornerShape(12.dp))
             ) {
                 Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = "Play",
+                    imageVector = if (isGuest) Icons.Default.PlaylistAdd else Icons.Default.PlayArrow,
+                    contentDescription = if (isGuest) "Request Song" else "Play",
                     tint = Color.White
                 )
             }
