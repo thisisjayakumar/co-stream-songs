@@ -24,7 +24,10 @@ class ClockSyncManagerTest {
         val t3 = t2 + 2_000_000L                  // Remote send = 1,062,000,000
         val t4 = t1 + 20_000_000L + 2_000_000L    // Local receive = 1,022,000,000
 
-        clockSyncManager.processSyncPong(t1, t2, t3, t4)
+        // Process 3 samples to achieve synchronized state threshold (sampleCount >= 3)
+        for (i in 0 until 3) {
+            clockSyncManager.processSyncPong(t1 + (i * 1000), t2 + (i * 1000), t3 + (i * 1000), t4 + (i * 1000))
+        }
 
         val expectedOffsetMs = 50L
         val actualOffsetMs = clockSyncManager.clockOffsetNano.value / 1_000_000L
