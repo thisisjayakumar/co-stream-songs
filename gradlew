@@ -5,12 +5,7 @@ if [ -f "$HOME/.local_sdk/gradle-8.5/bin/gradle" ]; then
     exec "$HOME/.local_sdk/gradle-8.5/bin/gradle" "$@"
 fi
 
-# 2. Use system gradle if available
-if command -v gradle >/dev/null 2>&1; then
-    exec gradle "$@"
-fi
-
-# 3. Fallback to standard Gradle wrapper jar
+# 2. Fallback to standard Gradle wrapper jar
 DIR=""
 case "$0" in
     /*) DIR="${0%/*}" ;;
