@@ -1,0 +1,50 @@
+package com.syncplay.app.feature.nowplaying
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.syncplay.app.core.media.PlaybackManager
+import com.syncplay.app.core.media.PlaybackState
+import com.syncplay.app.sync.coordinator.SyncCoordinator
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import javax.inject.Inject
+
+data class NowPlayingUiState(
+    val playbackState: PlaybackState = PlaybackState(),
+    val driftMs: Long = 0L
+)
+
+@HiltViewModel
+class NowPlayingViewModel @Inject constructor(
+    private val playbackManager: PlaybackManager,
+    private val syncCoordinator: SyncCoordinator
+) : ViewModel() {
+
+    val uiState: StateFlow<NowPlayingUiState> = combine(
+        playbackManager.playbackState,
+        syncCoordinator.currentDriftMs
+    ) { state, drift ->
+        NowPlayingUiState(
+            playbackState = state,
+            driftMs = drift
+        )
+    }.stateIn(viewModelScope, SharingStarted.Lazily, NowPlayingUiState())
+
+    fun togglePlayPause() {
+        val state = playbackManager.playbackState.value
+        if (state.isPlaying) {
+            syncCoordinator.initiateSyncedPause()
+        } else {
+            state.currentTrack?.let {
+                syncCoordinator.initiateSyncedPlay(it, state.positionMs)
+            }
+        }
+    }
+
+    fun seekTo(positionMs: Long) {
+        syncCoordinator.initiateSyncedSeek(positionMs)
+    }
+}
