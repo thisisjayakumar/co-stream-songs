@@ -4,8 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.syncplay.app.core.database.TrackEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,22 +49,31 @@ class PlaybackManager @Inject constructor(
                     updateState { it.copy(isPlaying = false, positionMs = 0) }
                 }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Timber.e(error, "ExoPlayer playback error occurred: ${error.message}")
+                updateState { it.copy(isPlaying = false) }
+            }
         })
 
         // Poll position every 100ms for smooth UI updates & sync tracking
         scope.launch {
             while (true) {
-                if (exoPlayer.isPlaying) {
-                    val pos = exoPlayer.currentPosition
-                    val dur = exoPlayer.duration.coerceAtLeast(0L)
-                    val buf = exoPlayer.bufferedPosition
-                    updateState {
-                        it.copy(
-                            positionMs = pos,
-                            durationMs = dur,
-                            bufferedPositionMs = buf
-                        )
+                try {
+                    if (exoPlayer.isPlaying) {
+                        val pos = exoPlayer.currentPosition
+                        val dur = exoPlayer.duration.coerceAtLeast(0L)
+                        val buf = exoPlayer.bufferedPosition
+                        updateState {
+                            it.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                bufferedPositionMs = buf
+                            )
+                        }
                     }
+                } catch (e: Exception) {
+                    Timber.w(e, "Error polling position")
                 }
                 delay(100)
             }
@@ -71,59 +81,85 @@ class PlaybackManager @Inject constructor(
     }
 
     fun prepareTrack(track: TrackEntity, playWhenReady: Boolean = false) {
-        currentTrackEntity = track
-        val mediaMetadata = MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setArtist(track.artist)
-            .setAlbumTitle(track.album)
-            .build()
+        try {
+            currentTrackEntity = track
+            val mediaMetadata = MediaMetadata.Builder()
+                .setTitle(track.title)
+                .setArtist(track.artist)
+                .setAlbumTitle(track.album)
+                .build()
 
-        val mediaItem = MediaItem.Builder()
-            .setUri(Uri.parse(track.contentUri))
-            .setMediaId(track.id)
-            .setMediaMetadata(mediaMetadata)
-            .build()
+            val mediaUri = Uri.parse(track.contentUri)
+            val mediaItem = MediaItem.Builder()
+                .setUri(mediaUri)
+                .setMediaId(track.id)
+                .setMediaMetadata(mediaMetadata)
+                .build()
 
-        exoPlayer.setMediaItem(mediaItem)
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = playWhenReady
+            exoPlayer.setMediaItem(mediaItem)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = playWhenReady
 
-        updateState {
-            it.copy(
-                currentTrack = track,
-                durationMs = track.durationMs,
-                positionMs = 0L
-            )
+            updateState {
+                it.copy(
+                    currentTrack = track,
+                    durationMs = track.durationMs,
+                    positionMs = 0L
+                )
+            }
+            Timber.i("Prepared track: ${track.title} (uri=${track.contentUri}, playWhenReady=$playWhenReady)")
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to prepare track: ${track.title}")
+            updateState { it.copy(isPlaying = false) }
         }
-        Timber.i("Prepared track: ${track.title} (playWhenReady=$playWhenReady)")
     }
 
     fun play() {
-        exoPlayer.play()
+        try {
+            exoPlayer.play()
+        } catch (e: Exception) {
+            Timber.e(e, "Error during play()")
+        }
     }
 
     fun pause() {
-        exoPlayer.pause()
+        try {
+            exoPlayer.pause()
+        } catch (e: Exception) {
+            Timber.e(e, "Error during pause()")
+        }
     }
 
     fun seekTo(positionMs: Long) {
-        exoPlayer.seekTo(positionMs)
-        updateState { it.copy(positionMs = positionMs) }
+        try {
+            exoPlayer.seekTo(positionMs)
+            updateState { it.copy(positionMs = positionMs) }
+        } catch (e: Exception) {
+            Timber.e(e, "Error seeking to $positionMs")
+        }
     }
 
     /**
      * Adjusts playback speed dynamically for micro-drift corrections (e.g. 0.98x - 1.02x)
      */
     fun setPlaybackSpeed(speed: Float) {
-        val clampedSpeed = speed.coerceIn(0.90f, 1.10f)
-        if (exoPlayer.playbackParameters.speed != clampedSpeed) {
-            exoPlayer.playbackParameters = PlaybackParameters(clampedSpeed)
-            Timber.d("Adjusted ExoPlayer playback speed to: $clampedSpeed")
+        try {
+            val clampedSpeed = speed.coerceIn(0.90f, 1.10f)
+            if (exoPlayer.playbackParameters.speed != clampedSpeed) {
+                exoPlayer.playbackParameters = PlaybackParameters(clampedSpeed)
+                Timber.d("Adjusted ExoPlayer playback speed to: $clampedSpeed")
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Error setting playback speed")
         }
     }
 
     fun getCurrentPositionMs(): Long {
-        return exoPlayer.currentPosition
+        return try {
+            exoPlayer.currentPosition
+        } catch (e: Exception) {
+            0L
+        }
     }
 
     private inline fun updateState(transform: (PlaybackState) -> PlaybackState) {
