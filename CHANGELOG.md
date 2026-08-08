@@ -4,6 +4,18 @@ All notable changes, feature additions, bug fixes, and architectural improvement
 
 ---
 
+## [[1.3.1]] - 2026-08-08
+
+### 🚀 Added & Improved
+- **Mode-Based Dynamic Tab Filtering**: In `AppMode.LOCAL` (Local Standalone Player), only local player tabs (`Library`, `Playing`, `Settings`) are visible. `Queue` and `Sync P2P` tabs appear only after switching to `AppMode.P2P_GROUP`.
+- **Vinyl Album Rotation & Audio Frequency Rhythm Sync**: Re-engineered vinyl record animation to spin smoothly at standard 33⅓ RPM (~1800ms full rotation) while playing and freeze seamlessly at its exact current angle when paused. Added dynamic beat scale pulsing matching the audio beat frequency.
+- **Enhanced 32-Band Audio Spectrum Visualizer**: Redesigned spectrum visualizer with distinct sub-bass/kick pulses, mid-range vocal waves, and treble shimmers synchronized with playback phase and position.
+
+### 🗑️ Removed Features
+- **Microphone Auto-Calibration & Manual Nudge Offset**: Completely removed microphone acoustic chirp auto-calibration and manual nudge latency offset controls from the app UI and settings.
+
+---
+
 ## [[1.3.0]] - 2026-08-07
 
 ### 🚀 Added

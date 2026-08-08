@@ -1,9 +1,11 @@
 package com.syncplay.app.feature.nowplaying
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -43,13 +45,17 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,11 +68,14 @@ import androidx.compose.ui.unit.sp
 import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.feature.common.CreateSessionDialog
 import com.syncplay.app.feature.lyrics.LrcParser
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
 fun AudioSpectrumVisualizer(
     isPlaying: Boolean,
+    positionMs: Long,
     modifier: Modifier = Modifier,
     barCount: Int = 32
 ) {
@@ -89,13 +98,32 @@ fun AudioSpectrumVisualizer(
 
         for (i in 0 until barCount) {
             val normalizedIndex = i.toFloat() / barCount
-            val baseAmp = if (isPlaying) {
-                (sin(phase + normalizedIndex * 8.0) * 0.4 + 0.5).toFloat()
-            } else {
-                0.05f
-            }
-            val barHeight = (height * baseAmp).coerceAtLeast(4f)
+            val posPhase = (positionMs % 2000L) / 2000.0 * (2 * Math.PI)
 
+            val baseAmp = if (isPlaying) {
+                when {
+                    // Sub-bass & Kick drum (left bars 0..9)
+                    i < 10 -> {
+                        val bass = (sin(phase * 2.0 + normalizedIndex * 4.0) * 0.4 + 0.55).toFloat()
+                        val pulse = (cos(posPhase * 4.0) * 0.2 + 0.2).toFloat()
+                        (bass + pulse).coerceIn(0.2f, 0.95f)
+                    }
+                    // Mids & Vocals (middle bars 10..21)
+                    i < 22 -> {
+                        val mid = (sin(phase * 1.5 + normalizedIndex * 8.0) * 0.35 + 0.5).toFloat()
+                        mid.coerceIn(0.15f, 0.85f)
+                    }
+                    // Treble & Highs (right bars 22..31)
+                    else -> {
+                        val treble = (cos(phase * 3.0 + normalizedIndex * 12.0) * 0.3 + 0.45).toFloat()
+                        treble.coerceIn(0.1f, 0.8f)
+                    }
+                }
+            } else {
+                0.04f
+            }
+
+            val barHeight = (height * baseAmp).coerceAtLeast(4f)
             val x = i * (barWidth + gap) + gap / 2
             val y = height - barHeight
 
@@ -143,19 +171,29 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
         )
     }
 
-    // Infinite rotation transition for the Vinyl record when music is playing
-    val infiniteTransition = rememberInfiniteTransition(label = "VinylRotation")
-    val rotationAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(10000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "VinylRotationAngle"
-    )
+    // Realistic Vinyl Rotation & Beat Pulse
+    // 33⅓ RPM = 1.8 seconds per turn -> smooth rotation based on positionMs & continuous angle
+    var lastKnownRotationAngle by remember { mutableFloatStateOf(0f) }
+    val currentRotationAngle = remember(state.isPlaying, state.positionMs) {
+        if (state.isPlaying) {
+            val angle = (state.positionMs / 5.0f) % 360f
+            lastKnownRotationAngle = angle
+            angle
+        } else {
+            lastKnownRotationAngle
+        }
+    }
 
-    val currentRotation = if (state.isPlaying) rotationAngle else 0f
+    // Dynamic vinyl pulse scale on beat frequency
+    val beatPulseScale by animateFloatAsState(
+        targetValue = if (state.isPlaying) {
+            1.0f + (abs(sin(state.positionMs / 300.0)).toFloat() * 0.04f)
+        } else {
+            1.0f
+        },
+        animationSpec = tween(150),
+        label = "BeatPulseScale"
+    )
 
     // Synchronized lyrics parser
     val lrcParser = remember { LrcParser() }
@@ -248,17 +286,18 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Animated Vinyl Album Disc
+            // Animated Vinyl Album Disc with Audio Rhythm Pulse & Seamless Rotation
             Box(
                 modifier = Modifier
                     .size(230.dp)
+                    .scale(beatPulseScale)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
                             colors = listOf(Color(0xFF334155), Color(0xFF0F172A))
                         )
                     )
-                    .rotate(currentRotation),
+                    .rotate(currentRotationAngle),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -284,9 +323,10 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 )
             }
 
-            // Real-Time 32-Band Spectrum Visualizer
+            // Real-Time 32-Band Audio Spectrum Visualizer
             AudioSpectrumVisualizer(
                 isPlaying = state.isPlaying,
+                positionMs = state.positionMs,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)

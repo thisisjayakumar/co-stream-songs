@@ -22,11 +22,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -35,7 +37,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.syncplay.app.app.theme.SyncPlayTheme
 import com.syncplay.app.core.logging.DebugLogManager
-import com.syncplay.app.core.media.AcousticCalibrator
 import com.syncplay.app.core.media.BtLatencyManager
 import com.syncplay.app.core.session.AppMode
 import com.syncplay.app.feature.library.LibraryScreen
@@ -67,9 +68,6 @@ class MainActivity : ComponentActivity() {
     lateinit var btLatencyManager: BtLatencyManager
 
     @Inject
-    lateinit var acousticCalibrator: AcousticCalibrator
-
-    @Inject
     lateinit var debugLogManager: DebugLogManager
 
     private val permissionLauncher = registerForActivityResult(
@@ -88,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             SyncPlayTheme {
-                MainAppShell(btLatencyManager, acousticCalibrator, debugLogManager)
+                MainAppShell(btLatencyManager, debugLogManager)
             }
         }
     }
@@ -96,8 +94,7 @@ class MainActivity : ComponentActivity() {
     private fun requestPermissions() {
         val permissionsToRequest = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.RECORD_AUDIO
+            Manifest.permission.ACCESS_COARSE_LOCATION
         )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -130,20 +127,43 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppShell(
     btLatencyManager: BtLatencyManager,
-    acousticCalibrator: AcousticCalibrator,
     debugLogManager: DebugLogManager
 ) {
     val navController = rememberNavController()
     val queueViewModel: QueueViewModel = hiltViewModel()
     val queueUiState by queueViewModel.uiState.collectAsState()
 
-    val items = listOf(
-        Screen.Library,
-        Screen.NowPlaying,
-        Screen.Queue,
-        Screen.Pairing,
-        Screen.Settings
-    )
+    // Show Queue and Sync P2P tabs ONLY in P2P_GROUP mode
+    val items = if (queueUiState.appMode == AppMode.LOCAL) {
+        listOf(
+            Screen.Library,
+            Screen.NowPlaying,
+            Screen.Settings
+        )
+    } else {
+        listOf(
+            Screen.Library,
+            Screen.NowPlaying,
+            Screen.Queue,
+            Screen.Pairing,
+            Screen.Settings
+        )
+    }
+
+    // Auto-redirect to Library if currently on a P2P tab and user switches to Local mode
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(queueUiState.appMode) {
+        if (queueUiState.appMode == AppMode.LOCAL && (currentRoute == Screen.Queue.route || currentRoute == Screen.Pairing.route)) {
+            navController.navigate(Screen.Library.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -169,9 +189,6 @@ fun MainAppShell(
                 containerColor = Color(0xFF0F172A),
                 contentColor = Color.White
             ) {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentRoute = navBackStackEntry?.destination?.route
-
                 items.forEach { screen ->
                     NavigationBarItem(
                         icon = { Icon(screen.icon, contentDescription = screen.title) },
@@ -237,8 +254,8 @@ fun MainAppShell(
             }
             composable(Screen.Settings.route) {
                 SettingsScreen(
+                    appMode = queueUiState.appMode,
                     btLatencyManager = btLatencyManager,
-                    acousticCalibrator = acousticCalibrator,
                     debugLogManager = debugLogManager
                 )
             }
