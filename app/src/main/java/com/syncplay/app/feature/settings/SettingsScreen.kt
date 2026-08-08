@@ -446,13 +446,13 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "SyncPlay Music Player",
+                                text = "LinqMusic Player",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
                             Text(
-                                text = "Version 1.3.0 • Standalone & P2P Engine",
+                                text = "Version 1.3.1 • Standalone & P2P Engine",
                                 fontSize = 12.sp,
                                 color = Color.LightGray
                             )

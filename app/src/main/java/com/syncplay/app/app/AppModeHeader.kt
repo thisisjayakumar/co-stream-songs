@@ -84,7 +84,7 @@ fun AppModeHeader(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "SyncPlay",
+                            text = "LinqMusic",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
