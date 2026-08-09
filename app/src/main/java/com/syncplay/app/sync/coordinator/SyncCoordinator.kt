@@ -159,6 +159,9 @@ class SyncCoordinator @Inject constructor(
         val leadTimeNano = 200_000_000L
         val localStartClock = clockSyncManager.getLocalMonotonicNano() + leadTimeNano
 
+        val hostIp = connectionManager.getLocalIpAddress()
+        val streamUrl = "http://$hostIp:8890/stream?trackId=${track.id}"
+
         val loadMsg = SyncMessage.LoadTrack(
             trackId = track.id,
             title = track.title,
@@ -167,7 +170,7 @@ class SyncCoordinator @Inject constructor(
             durationMs = track.durationMs,
             hash = track.hash,
             fileSizeBytes = track.fileSizeBytes,
-            streamUrl = "http://127.0.0.1:8890/stream?trackId=${track.id}"
+            streamUrl = streamUrl
         )
 
         val playMsg = SyncMessage.PlayAt(
@@ -303,12 +306,19 @@ class SyncCoordinator @Inject constructor(
                 ?: localTracks.firstOrNull { it.title.equals(msg.title, ignoreCase = true) }
                 ?: localTracks.firstOrNull { it.title.contains(msg.title, ignoreCase = true) || msg.title.contains(it.title, ignoreCase = true) }
 
+            val remoteHostIp = connectionManager.getRemoteHostIp()
+            val resolvedStreamUrl = if (!remoteHostIp.isNullOrBlank() && msg.streamUrl.isNotBlank()) {
+                msg.streamUrl.replace("127.0.0.1", remoteHostIp).replace("localhost", remoteHostIp)
+            } else {
+                msg.streamUrl
+            }
+
             val uriToUse = if (matchingLocal != null) {
                 Timber.i("Guest matched local audio file: '${matchingLocal.title}' (${matchingLocal.contentUri})")
                 matchingLocal.contentUri
-            } else if (msg.streamUrl.isNotBlank()) {
-                Timber.i("Guest loading HTTP audio stream URL: ${msg.streamUrl}")
-                msg.streamUrl
+            } else if (resolvedStreamUrl.isNotBlank()) {
+                Timber.i("Guest loading HTTP audio stream URL: $resolvedStreamUrl")
+                resolvedStreamUrl
             } else {
                 Timber.i("Guest track fallback demo stream.")
                 "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"

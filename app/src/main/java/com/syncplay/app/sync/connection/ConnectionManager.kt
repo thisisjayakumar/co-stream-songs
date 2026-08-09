@@ -25,7 +25,9 @@ import timber.log.Timber
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import javax.inject.Inject
@@ -60,7 +62,7 @@ class ConnectionManager @Inject constructor(
     private var serverSocket: ServerSocket? = null
     private var pendingRequestSocket: Socket? = null
 
-    private val PORT = 8888
+    private val PORT = 8898
 
     init {
         wifiP2pManager?.let { manager ->
@@ -219,6 +221,7 @@ class ConnectionManager @Inject constructor(
 
         val remoteIp = socket.inetAddress.hostAddress ?: "Unknown"
         val myName = deviceNameManager.getDeviceName()
+        Timber.i("Setting up active socket connection (isHost=$isHost, remoteName=$remoteName, remoteIp=$remoteIp)")
 
         if (!isHost) {
             // Guest sends ConnectionRequest to Host
@@ -232,7 +235,12 @@ class ConnectionManager @Inject constructor(
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     line?.let { rawJson ->
-                        val msg = serializer.decode(rawJson)
+                        val msg = try {
+                            serializer.decode(rawJson)
+                        } catch (e: Exception) {
+                            Timber.w("Ignored non-protocol payload: '$rawJson'")
+                            null
+                        }
                         when (msg) {
                             is SyncMessage.ConnectionRequest -> {
                                 if (isHost) {
@@ -266,7 +274,11 @@ class ConnectionManager @Inject constructor(
             } catch (e: Exception) {
                 Timber.e(e, "Socket read loop terminated")
             } finally {
-                disconnect()
+                if (activeSocket == socket) {
+                    disconnect()
+                } else {
+                    try { socket.close() } catch (e: Exception) {}
+                }
             }
         }
     }
@@ -280,6 +292,42 @@ class ConnectionManager @Inject constructor(
                 Timber.e(e, "Failed to send message: $message")
             }
         }
+    }
+
+    fun getLocalIpAddress(): String {
+        try {
+            val interfaces = NetworkInterface.getNetworkInterfaces()
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                val intf = interfaces.nextElement()
+                val addrs = intf.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val addr = addrs.nextElement()
+                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
+                        val ip = addr.hostAddress ?: ""
+                        if (ip.isNotBlank() && ip != "127.0.0.1") {
+                            return ip
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Error resolving local IP address")
+        }
+        return "127.0.0.1"
+    }
+
+    fun getRemoteHostIp(): String? {
+        val state = _connectionState.value
+        if (state is ConnectionState.ConnectedGuest) {
+            if (state.hostAddress.isNotBlank() && state.hostAddress != "127.0.0.1" && state.hostAddress != "Unknown") {
+                return state.hostAddress
+            }
+        }
+        val activeIp = activeSocket?.inetAddress?.hostAddress
+        if (!activeIp.isNullOrBlank() && activeIp != "127.0.0.1" && activeIp != "Unknown") {
+            return activeIp
+        }
+        return null
     }
 
     fun disconnect() {

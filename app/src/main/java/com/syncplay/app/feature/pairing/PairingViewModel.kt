@@ -17,8 +17,10 @@ import com.syncplay.app.sync.connection.PeerDevice
 import com.syncplay.app.sync.connection.StarTopologyManager
 import com.syncplay.app.sync.protocol.SyncMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import timber.log.Timber
@@ -35,13 +37,15 @@ data class PairingUiState(
     val starTopologyGuests: List<ConnectedGuestClient> = emptyList(),
     val clockOffsetMs: Long = 0L,
     val rttMs: Long = 0L,
-    val isSynchronized: Boolean = false
+    val isSynchronized: Boolean = false,
+    val isDiscovering: Boolean = false
 )
 
 private data class SessionTuple(
     val appMode: AppMode,
     val activeSession: SessionHistoryEntity?,
-    val currentTitle: String?
+    val currentTitle: String?,
+    val isDiscovering: Boolean
 )
 
 private data class NetworkMetricsTuple(
@@ -63,6 +67,8 @@ class PairingViewModel @Inject constructor(
 ) : ViewModel() {
 
     val pendingPairingRequest: StateFlow<SyncMessage.ConnectionRequest?> = connectionManager.pendingPairingRequest
+    private val _isDiscovering = MutableStateFlow(false)
+    val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
 
     private val connectionMetricsFlow = combine(
         clockSyncManager.clockOffsetNano,
@@ -93,9 +99,10 @@ class PairingViewModel @Inject constructor(
     private val sessionStateFlow = combine(
         queueCoordinator.appMode,
         queueCoordinator.activeSession,
-        queueCoordinator.currentSessionTitle
-    ) { mode, active, title ->
-        SessionTuple(mode, active, title)
+        queueCoordinator.currentSessionTitle,
+        _isDiscovering
+    ) { mode, active, title, discovering ->
+        SessionTuple(mode, active, title, discovering)
     }
 
     val uiState: StateFlow<PairingUiState> = combine(
@@ -116,29 +123,43 @@ class PairingViewModel @Inject constructor(
             starTopologyGuests = netMetrics.starGuests,
             clockOffsetMs = netMetrics.offsetMs,
             rttMs = netMetrics.rttMs,
-            isSynchronized = netMetrics.isSync
+            isSynchronized = netMetrics.isSync,
+            isDiscovering = sess.isDiscovering
         )
     }.stateIn(viewModelScope, SharingStarted.Lazily, PairingUiState())
 
     fun setAppMode(mode: AppMode) {
         queueCoordinator.setAppMode(mode)
-        if (mode == AppMode.P2P_GROUP) {
+    }
+
+    fun toggleDiscovery(enabled: Boolean) {
+        if (enabled) {
             startDiscovery()
+        } else {
+            stopDiscovery()
         }
     }
 
     fun startDiscovery() {
+        _isDiscovering.value = true
         val myName = deviceNameManager.getDeviceName()
         connectionManager.startPeerDiscovery()
         nsdManagerWrapper.startDiscovery()
-        nsdManagerWrapper.registerService(8888, myName)
+        nsdManagerWrapper.registerService(8898, myName)
         Timber.i("Started discovery and registered mDNS LAN service as '$myName'")
+    }
+
+    fun stopDiscovery() {
+        _isDiscovering.value = false
+        nsdManagerWrapper.stopDiscovery()
+        nsdManagerWrapper.unregisterService()
+        Timber.i("Stopped discovery and unregistered mDNS LAN service")
     }
 
     fun updateDeviceName(newName: String) {
         deviceNameManager.setDeviceName(newName)
         val updatedName = deviceNameManager.getDeviceName()
-        nsdManagerWrapper.registerService(8888, updatedName)
+        nsdManagerWrapper.registerService(8898, updatedName)
     }
 
     fun ensureHostSessionCreated(customTitle: String? = null): SessionHistoryEntity {

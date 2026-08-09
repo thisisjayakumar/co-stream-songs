@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -37,6 +38,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.syncplay.app.core.database.ChatMessageEntity
 import com.syncplay.app.core.database.QueueItem
 import com.syncplay.app.core.database.SessionHistoryEntity
+import com.syncplay.app.feature.common.CreateSessionDialog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,6 +79,7 @@ fun QueueScreen(viewModel: QueueViewModel) {
     var isEditingSessionName by remember { mutableStateOf(false) }
     var sessionTitleInput by remember(uiState.currentSessionTitle) { mutableStateOf(uiState.currentSessionTitle ?: "") }
     var showHistoryCalendar by remember { mutableStateOf(false) }
+    var showCreateSessionModal by remember { mutableStateOf(false) }
 
     val chatListState = rememberLazyListState()
 
@@ -83,6 +87,17 @@ fun QueueScreen(viewModel: QueueViewModel) {
         if (chatMessages.isNotEmpty()) {
             chatListState.animateScrollToItem(chatMessages.size - 1)
         }
+    }
+
+    if (showCreateSessionModal) {
+        CreateSessionDialog(
+            initialTitle = uiState.currentSessionTitle ?: "${uiState.myDeviceName}'s Party 🎉",
+            onDismiss = { showCreateSessionModal = false },
+            onConfirm = { title ->
+                viewModel.createHostSession(title)
+                showCreateSessionModal = false
+            }
+        )
     }
 
     Box(
@@ -138,7 +153,7 @@ fun QueueScreen(viewModel: QueueViewModel) {
                         }
 
                         Row {
-                            if (!isGuest) {
+                            if (!isGuest && uiState.currentSessionTitle != null) {
                                 IconButton(onClick = { isEditingSessionName = !isEditingSessionName }) {
                                     Icon(
                                         imageVector = if (isEditingSessionName) Icons.Default.Check else Icons.Default.Edit,
@@ -154,6 +169,37 @@ fun QueueScreen(viewModel: QueueViewModel) {
                                     tint = Color(0xFF10B981)
                                 )
                             }
+                        }
+                    }
+
+                    // Deactivate & Create Session controls
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uiState.currentSessionTitle != null) {
+                            OutlinedButton(
+                                onClick = { viewModel.leaveOrEndSession() },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
+                            ) {
+                                Text("Stop / Deactivate Session", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Button(
+                            onClick = { showCreateSessionModal = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (uiState.currentSessionTitle != null) "New Session" else "Create Session", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 

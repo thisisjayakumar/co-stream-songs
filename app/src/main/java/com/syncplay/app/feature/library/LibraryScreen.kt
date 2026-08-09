@@ -1,8 +1,9 @@
 package com.syncplay.app.feature.library
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +18,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -185,6 +189,14 @@ fun LibraryScreen(
                                         onTrackSelected()
                                     }
                                 }
+                            },
+                            onRequestSong = {
+                                val ok = viewModel.handleTrackSelection(track)
+                                if (ok) {
+                                    Toast.makeText(context, "Requested '${track.title}' to host", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Already requested a song or session required", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         )
                     }
@@ -194,76 +206,118 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRowItem(
     track: TrackEntity,
     isGuest: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onRequestSong: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF1E293B).copy(alpha = 0.8f)
-        )
-    ) {
-        Row(
+    var showMenu by remember { mutableStateOf(false) }
+
+    Box {
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { showMenu = true }
+                ),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF1E293B).copy(alpha = 0.8f)
+            )
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7))
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = track.title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${track.artist} • ${track.album}",
+                        fontSize = 13.sp,
+                        color = Color.LightGray
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onClick,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(if (isGuest) Color(0xFF10B981) else Color(0xFF6366F1), shape = RoundedCornerShape(12.dp))
+                    ) {
+                        Icon(
+                            imageVector = if (isGuest) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.PlayArrow,
+                            contentDescription = if (isGuest) "Request Song" else "Play",
+                            tint = Color.White
                         )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+                    }
 
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = track.title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-                Text(
-                    text = "${track.artist} • ${track.album}",
-                    fontSize = 13.sp,
-                    color = Color.LightGray
-                )
+                    IconButton(
+                        onClick = { showMenu = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Options",
+                            tint = Color.LightGray
+                        )
+                    }
+                }
             }
+        }
 
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(if (isGuest) Color(0xFF10B981) else Color(0xFF6366F1), shape = RoundedCornerShape(12.dp))
-            ) {
-                Icon(
-                    imageVector = if (isGuest) Icons.Default.PlaylistAdd else Icons.Default.PlayArrow,
-                    contentDescription = if (isGuest) "Request Song" else "Play",
-                    tint = Color.White
-                )
-            }
+        DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
+            modifier = Modifier.background(Color(0xFF1E293B))
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Request this song to be played next",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                onClick = {
+                    showMenu = false
+                    onRequestSong()
+                }
+            )
         }
     }
 }

@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -42,9 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +73,6 @@ fun PairingScreen(viewModel: PairingViewModel) {
     val pendingRequest by viewModel.pendingPairingRequest.collectAsState()
 
     var showCreateSessionModal by remember { mutableStateOf(false) }
-
-    // Auto-start discovery & advertise device immediately upon opening screen
-    LaunchedEffect(Unit) {
-        viewModel.startDiscovery()
-    }
 
     if (showCreateSessionModal) {
         CreateSessionDialog(
@@ -127,6 +123,8 @@ fun PairingScreen(viewModel: PairingViewModel) {
         )
     }
 
+    val scrollState = rememberScrollState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -143,6 +141,7 @@ fun PairingScreen(viewModel: PairingViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(16.dp)
         ) {
             Text(
@@ -179,8 +178,12 @@ fun PairingScreen(viewModel: PairingViewModel) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Current Connection Status Card
-            ConnectionStatusCard(state, onDisconnect = { viewModel.disconnect() })
+            // Current Connection Status & Discovery Control Card
+            ConnectionStatusCard(
+                state = state,
+                onDisconnect = { viewModel.disconnect() },
+                onToggleDiscovery = { viewModel.toggleDiscovery(it) }
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -194,11 +197,11 @@ fun PairingScreen(viewModel: PairingViewModel) {
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
-                LazyColumn(
+                Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 14.dp)
                 ) {
-                    items(state.starTopologyGuests) { guest ->
+                    state.starTopologyGuests.forEach { guest ->
                         StarGuestRowItem(guest = guest)
                     }
                 }
@@ -274,7 +277,21 @@ fun PairingScreen(viewModel: PairingViewModel) {
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (state.discoveredPeers.isEmpty() && state.discoveredLanPeers.isEmpty()) {
+            if (!state.isDiscovering) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                        .background(Color(0xFF1E293B).copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Device discovery is OFF. Turn ON above to scan nearby devices.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                }
+            } else if (state.discoveredPeers.isEmpty() && state.discoveredLanPeers.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -298,13 +315,13 @@ fun PairingScreen(viewModel: PairingViewModel) {
                     }
                 }
             } else {
-                LazyColumn(
+                Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(state.discoveredPeers) { peer ->
+                    state.discoveredPeers.forEach { peer ->
                         PeerRowItem(peer = peer, onConnect = { viewModel.connectToPeer(peer) })
                     }
-                    items(state.discoveredLanPeers) { lanPeer ->
+                    state.discoveredLanPeers.forEach { lanPeer ->
                         LanPeerRowItem(lanPeer = lanPeer, onConnect = { viewModel.connectToLanPeer(lanPeer) })
                     }
                 }
@@ -446,21 +463,16 @@ fun ActiveSessionCard(
             } else if (currentSessionTitle != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Music played in P2P mode is logged under this session.",
-                        fontSize = 11.sp,
-                        color = Color(0xFF10B981)
-                    )
                     OutlinedButton(
                         onClick = onEndSession,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
                     ) {
-                        Text("End Session", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("End Session", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -583,7 +595,8 @@ fun DeviceIdentificationCard(
 @Composable
 fun ConnectionStatusCard(
     state: PairingUiState,
-    onDisconnect: () -> Unit
+    onDisconnect: () -> Unit,
+    onToggleDiscovery: (Boolean) -> Unit
 ) {
     val isConnected = state.connectionState is ConnectionState.ConnectedHost ||
             state.connectionState is ConnectionState.ConnectedGuest ||
@@ -618,8 +631,52 @@ fun ConnectionStatusCard(
                     color = Color.White,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Device Discovery Switch Control (Req #4)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Device Discovery",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (state.isDiscovering) "Status: ON (Scanning & Advertising)" else "Status: OFF (Battery Saver)",
+                        fontSize = 11.sp,
+                        color = if (state.isDiscovering) Color(0xFF10B981) else Color.Gray
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (state.isDiscovering) "On" else "Off",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (state.isDiscovering) Color(0xFF10B981) else Color.Gray,
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                    Switch(
+                        checked = state.isDiscovering,
+                        onCheckedChange = { onToggleDiscovery(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = Color(0xFF10B981),
+                            uncheckedThumbColor = Color.Gray,
+                            uncheckedTrackColor = Color(0xFF334155)
+                        )
+                    )
+                }
             }
 
             AnimatedVisibility(visible = isConnected) {

@@ -25,8 +25,10 @@ class NsdManagerWrapper @Inject constructor(
 ) {
     private val nsdManager = context.getSystemService(Context.NSD_SERVICE) as NsdManager
 
-    private val SERVICE_TYPE = "_syncplay._tcp."
-    private val SERVICE_NAME_PREFIX = "SyncPlay_"
+    private val SERVICE_TYPE_LINQ = "_linqmusic._tcp."
+    private val SERVICE_TYPE_SYNC = "_syncplay._tcp."
+    private val PREFIX_LINQ = "LinqMusic_"
+    private val PREFIX_SYNC = "SyncPlay_"
 
     private val _discoveredLanPeers = MutableStateFlow<List<LanPeerDevice>>(emptyList())
     val discoveredLanPeers: StateFlow<List<LanPeerDevice>> = _discoveredLanPeers.asStateFlow()
@@ -37,8 +39,8 @@ class NsdManagerWrapper @Inject constructor(
     fun registerService(port: Int, deviceName: String) {
         unregisterService()
         val serviceInfo = NsdServiceInfo().apply {
-            serviceName = "$SERVICE_NAME_PREFIX$deviceName"
-            serviceType = SERVICE_TYPE
+            serviceName = "$PREFIX_LINQ$deviceName"
+            serviceType = SERVICE_TYPE_LINQ
             setPort(port)
         }
 
@@ -66,7 +68,16 @@ class NsdManagerWrapper @Inject constructor(
             }
 
             override fun onServiceFound(service: NsdServiceInfo) {
-                if (service.serviceType == SERVICE_TYPE && service.serviceName.startsWith(SERVICE_NAME_PREFIX)) {
+                val serviceTypeLower = service.serviceType.lowercase()
+                val typeMatches = serviceTypeLower.contains("linqmusic") ||
+                        serviceTypeLower.contains("syncplay") ||
+                        serviceTypeLower.contains("_tcp")
+                val nameMatches = service.serviceName.startsWith(PREFIX_LINQ) ||
+                        service.serviceName.startsWith(PREFIX_SYNC) ||
+                        service.serviceName.contains("LinqMusic") ||
+                        service.serviceName.contains("SyncPlay")
+
+                if (typeMatches || nameMatches) {
                     nsdManager.resolveService(service, object : NsdManager.ResolveListener {
                         override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
                             Timber.e("mDNS service resolve failed: $errorCode")
@@ -74,24 +85,34 @@ class NsdManagerWrapper @Inject constructor(
 
                         override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                             Timber.i("mDNS service resolved: ${serviceInfo.serviceName} at ${serviceInfo.host}:${serviceInfo.port}")
+                            val cleanName = serviceInfo.serviceName
+                                .removePrefix(PREFIX_LINQ)
+                                .removePrefix(PREFIX_SYNC)
+
                             val peer = LanPeerDevice(
-                                serviceName = serviceInfo.serviceName.removePrefix(SERVICE_NAME_PREFIX),
+                                serviceName = cleanName,
                                 hostAddress = serviceInfo.host,
                                 port = serviceInfo.port
                             )
                             val current = _discoveredLanPeers.value.toMutableList()
-                            if (current.none { it.hostAddress == peer.hostAddress }) {
-                                current.add(peer)
-                                _discoveredLanPeers.value = current
+                            val existingIndex = current.indexOfFirst {
+                                it.serviceName.equals(cleanName, ignoreCase = true) || it.hostAddress == peer.hostAddress
                             }
+                            if (existingIndex != -1) {
+                                current[existingIndex] = peer
+                            } else {
+                                current.add(peer)
+                            }
+                            _discoveredLanPeers.value = current
                         }
                     })
                 }
             }
 
             override fun onServiceLost(service: NsdServiceInfo) {
+                val cleanName = service.serviceName.removePrefix(PREFIX_LINQ).removePrefix(PREFIX_SYNC)
                 _discoveredLanPeers.value = _discoveredLanPeers.value.filterNot {
-                    it.serviceName == service.serviceName.removePrefix(SERVICE_NAME_PREFIX)
+                    it.serviceName.equals(cleanName, ignoreCase = true)
                 }
             }
 
@@ -102,7 +123,7 @@ class NsdManagerWrapper @Inject constructor(
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
 
-        nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
+        nsdManager.discoverServices(SERVICE_TYPE_LINQ, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
     }
 
     fun unregisterService() {

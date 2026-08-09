@@ -62,6 +62,17 @@ class LocalAudioStreamServer @Inject constructor(
             val requestLine = input.readLine() ?: return
             Timber.d("HTTP Stream request: $requestLine")
 
+            var rangeStart = 0L
+            var headerLine: String?
+            while (input.readLine().also { headerLine = it } != null) {
+                if (headerLine.isNullOrBlank()) break
+                if (headerLine!!.lowercase().startsWith("range: bytes=")) {
+                    val rangeVal = headerLine!!.substringAfter("range: bytes=").trim()
+                    val rangePart = rangeVal.split("-")[0]
+                    rangeStart = rangePart.toLongOrNull() ?: 0L
+                }
+            }
+
             val uri = currentStreamUri
             if (uri == null) {
                 sendHttpError(socket.getOutputStream(), 404, "Not Found")
@@ -90,11 +101,19 @@ class LocalAudioStreamServer @Inject constructor(
             val fileLength = pfd?.statSize ?: -1L
             val out = socket.getOutputStream()
 
+            val isPartial = rangeStart > 0 && fileLength > rangeStart
+            val contentLength = if (isPartial) fileLength - rangeStart else fileLength
+
             val header = StringBuilder().apply {
-                append("HTTP/1.1 200 OK\r\n")
+                if (isPartial) {
+                    append("HTTP/1.1 206 Partial Content\r\n")
+                    append("Content-Range: bytes $rangeStart-${fileLength - 1}/$fileLength\r\n")
+                } else {
+                    append("HTTP/1.1 200 OK\r\n")
+                }
                 append("Content-Type: audio/mpeg\r\n")
-                if (fileLength > 0) {
-                    append("Content-Length: $fileLength\r\n")
+                if (contentLength > 0) {
+                    append("Content-Length: $contentLength\r\n")
                 }
                 append("Accept-Ranges: bytes\r\n")
                 append("Connection: close\r\n\r\n")
@@ -103,8 +122,12 @@ class LocalAudioStreamServer @Inject constructor(
             out.write(header.toByteArray())
             out.flush()
 
-            val buffer = ByteArray(64 * 1024)
             val bufferedInput = BufferedInputStream(inputStream)
+            if (rangeStart > 0) {
+                bufferedInput.skip(rangeStart)
+            }
+
+            val buffer = ByteArray(64 * 1024)
             var bytesRead: Int
             while (bufferedInput.read(buffer).also { bytesRead = it } != -1) {
                 out.write(buffer, 0, bytesRead)
