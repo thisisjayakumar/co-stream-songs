@@ -14,8 +14,8 @@ android {
         applicationId = "com.syncplay.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 133
-        versionName = "1.3.4"
+        versionCode = 135
+        versionName = "1.3.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

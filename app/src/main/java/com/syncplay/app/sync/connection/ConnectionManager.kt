@@ -110,7 +110,7 @@ class ConnectionManager @Inject constructor(
                     val clientIp = socket.inetAddress.hostAddress ?: "Unknown"
                     Timber.i("Accepted incoming LAN socket connection from $clientIp")
                     if (activeSocket == null) {
-                        setupActiveSocket(socket, isHost = true)
+                        setupActiveSocket(socket, isHost = false)
                     }
                 }
             } catch (e: Exception) {
@@ -124,6 +124,7 @@ class ConnectionManager @Inject constructor(
         _connectionState.value = ConnectionState.Connecting(device.deviceName)
         val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
+            groupOwnerIntent = 15
         }
 
         wifiP2pManager?.connect(channel, config, object : WifiP2pManager.ActionListener {
@@ -168,7 +169,7 @@ class ConnectionManager @Inject constructor(
         scope.launch {
             try {
                 val socket = Socket(hostAddress, PORT)
-                setupActiveSocket(socket, isHost = false)
+                setupActiveSocket(socket, isHost = true)
             } catch (e: Exception) {
                 Timber.e(e, "Error connecting guest socket to host")
                 _connectionState.value = ConnectionState.Error("Guest connection error: ${e.message}")
@@ -183,7 +184,7 @@ class ConnectionManager @Inject constructor(
                 val targetPort = if (lanPeer.port > 0) lanPeer.port else PORT
                 Timber.i("Connecting to LAN peer '${lanPeer.serviceName}' at ${lanPeer.hostAddress.hostAddress}:$targetPort")
                 val socket = Socket(lanPeer.hostAddress, targetPort)
-                setupActiveSocket(socket, isHost = false, remoteName = lanPeer.serviceName)
+                setupActiveSocket(socket, isHost = true, remoteName = lanPeer.serviceName)
             } catch (e: Exception) {
                 Timber.e(e, "Error connecting to LAN peer '${lanPeer.serviceName}'")
                 _connectionState.value = ConnectionState.Error("LAN connection failed: ${e.localizedMessage}")
@@ -198,8 +199,8 @@ class ConnectionManager @Inject constructor(
             val myName = deviceNameManager.getDeviceName()
             if (accepted && request != null && socket != null) {
                 sendMessage(SyncMessage.ConnectionResponse(accepted = true, responderDeviceName = myName))
-                _connectionState.value = ConnectionState.ConnectedHost(request.senderIp, request.senderDeviceName)
-                Timber.i("Pairing request accepted. Session established with '${request.senderDeviceName}'")
+                _connectionState.value = ConnectionState.ConnectedGuest(request.senderIp, request.senderDeviceName)
+                Timber.i("Pairing request accepted. Established session as GUEST with Host '${request.senderDeviceName}'")
             } else {
                 if (socket != null) {
                     try {
@@ -223,8 +224,8 @@ class ConnectionManager @Inject constructor(
         val myName = deviceNameManager.getDeviceName()
         Timber.i("Setting up active socket connection (isHost=$isHost, remoteName=$remoteName, remoteIp=$remoteIp)")
 
-        if (!isHost) {
-            // Guest sends ConnectionRequest to Host
+        if (isHost) {
+            // Inviter (Host) sends ConnectionRequest to Invitee (Guest)
             sendMessage(SyncMessage.ConnectionRequest(senderDeviceName = myName, senderIp = socket.localAddress.hostAddress ?: "127.0.0.1"))
         }
 
@@ -243,18 +244,18 @@ class ConnectionManager @Inject constructor(
                         }
                         when (msg) {
                             is SyncMessage.ConnectionRequest -> {
-                                if (isHost) {
-                                    Timber.i("Host received pairing request from '${msg.senderDeviceName}' (${msg.senderIp})")
+                                if (!isHost) {
+                                    Timber.i("Guest received pairing invitation from '${msg.senderDeviceName}' (${msg.senderIp})")
                                     _pendingPairingRequest.value = msg
                                 }
                             }
                             is SyncMessage.ConnectionResponse -> {
-                                if (!isHost) {
+                                if (isHost) {
                                     if (msg.accepted) {
-                                        Timber.i("Guest received pairing ACCEPTED from '${msg.responderDeviceName}'")
-                                        _connectionState.value = ConnectionState.ConnectedGuest(remoteIp, msg.responderDeviceName)
+                                        Timber.i("Host received pairing ACCEPTED from '${msg.responderDeviceName}'")
+                                        _connectionState.value = ConnectionState.ConnectedHost(remoteIp, msg.responderDeviceName)
                                     } else {
-                                        Timber.w("Guest received pairing DECLINED from '${msg.responderDeviceName}'")
+                                        Timber.w("Host received pairing DECLINED from '${msg.responderDeviceName}'")
                                         _connectionState.value = ConnectionState.Error("Pairing declined by ${msg.responderDeviceName}")
                                         disconnect()
                                     }

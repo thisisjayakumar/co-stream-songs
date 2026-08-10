@@ -62,4 +62,13 @@ class ConnectionManagerTest {
 
         assertEquals(ConnectionState.Idle, manager.connectionState.value)
     }
+
+    @Test
+    fun testRespondToPairingRequest_declined_resetsConnectionStateToIdle() {
+        val manager = ConnectionManager(mockContext, mockSerializer, mockDeviceNameManager)
+        manager.respondToPairingRequest(accepted = false)
+
+        assertEquals(ConnectionState.Idle, manager.connectionState.value)
+    }
 }
+
